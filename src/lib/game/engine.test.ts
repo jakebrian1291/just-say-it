@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { LIVE_ROUNDS, PROMPTS, PROMPTS_PER_PLAYER, ROUND_THREE_PROMPTS } from "./content.ts";
+import {
+  applyAdvance,
+  applyLock,
+  applyStart,
+  applyVote,
+  buildPairs,
+  currentMatchup,
+  eligibleVoterIds,
+  freshState,
+  inbox,
+  tick,
+} from "./engine.ts";
+import type { GameState, Player } from "./types.ts";
+
+function players(n: number): Player[] {
+  return Array.from({ length: n }, (_, index) => ({
+    id: `p${index}`,
+    name: `P${index}`,
+    score: 0,
+    joinedAt: index,
+    writingLocked: false,
+  }));
+}
+
+function room(n: number): GameState {
+  const state = freshState(1_000_000);
+  state.players = players(n);
+  return state;
+}
+
+describe("pairings", () => {
+  for (const count of [2, 3, 4, 5, 6, 7, 8]) {
+    it(`deals 4 prompts each for ${count} players`, () => {
+      const ids = players(count).map((player) => player.id);
+      const edges = buildPairs(ids);
+      assert.equal(edges.length, count * 2);
+      const degree = new Map<string, number>();
+      for (const [a, b] of edges) {
+        assert.notEqual(a, b);
+        degree.set(a, (degree.get(a) ?? 0) + 1);
+        degree.set(b, (degree.get(b) ?? 0) + 1);
+      }
+      for (const id of ids) assert.equal(degree.get(id), PROMPTS_PER_PLAYER);
+    });
+  }
+});
+
+describe("full show", () => {
+  it("keeps a dedicated harder pool for purple round 3", () => {
+    assert.equal(LIVE_ROUNDS.length, 3);
+    assert.equal(LIVE_ROUNDS[0]?.pointsPerVote, 100);
+    assert.equal(LIVE_ROUNDS[0]?.accent, "yellow");
+    assert.equal(LIVE_ROUNDS[1]?.pointsPerVote, 200);
+    assert.equal(LIVE_ROUNDS[1]?.accent, "green");
+    assert.equal(LIVE_ROUNDS[2]?.pointsPerVote, 300);
+    assert.equal(LIVE_ROUNDS[2]?.accent, "purple");
+    assert.ok(ROUND_THREE_PROMPTS.length >= 40);
+    assert.equal(new Set(ROUND_THREE_PROMPTS).size, ROUND_THREE_PROMPTS.length);
+    const early = new Set(PROMPTS);
+    for (const prompt of ROUND_THREE_PROMPTS) {
+      assert.equal(early.has(prompt), false);
+      assert.ok(prompt.length > 0);
+    }
+  });
+
+  it("plays yellow, green, and purple, then lands on the podium", () => {
+    const state = room(4);
+    let now = 1_000_000;
+    assert.equal(applyStart(state, now).ok, true);
+    const seenRounds = new Set<number>();
+    const doubled = new Map<number, number>();
+
+    for (let step = 0; step < 200 && state.phase.name !== "final"; step += 1) {
+      if (state.phase.name === "intro" || state.phase.name === "writing" || state.phase.name === "vote" || state.phase.name === "reveal" || state.phase.name === "score") {
+        seenRounds.add(state.phase.roundIndex);
+      }
+      if (state.phase.name === "writing") {
+        const round = state.rounds[state.phase.roundIndex];
+        assert.ok(round);
+        const pool = state.phase.roundIndex >= 2 ? ROUND_THREE_PROMPTS : PROMPTS;
+        for (const matchup of round.matchups) assert.ok(pool.includes(matchup.prompt));
+        for (const player of state.players) {
+          if (player.writingLocked) continue;
+          const entries = inbox(state, player.id).map((card, index) => ({
+            matchupId: card.matchupId,
+            text: `${player.name}-${index}`,
+          }));
+          assert.equal(entries.length, 4);
+          assert.equal(applyLock(state, player.id, entries, now).ok, true);
+        }
+      }
+      if (state.phase.name === "vote") {
+        const matchup = currentMatchup(state);
+        assert.ok(matchup);
+        for (const id of eligibleVoterIds(state, matchup)) {
+          assert.equal(applyVote(state, id, "a", now).ok, true);
+        }
+      }
+      if (state.phase.name === "round3" || state.phase.name === "lobby") break;
+      now = state.phase.endsAt;
+      tick(state, now);
+      if (state.phase.name === "reveal") {
+        const matchup = currentMatchup(state);
+        assert.ok(matchup);
+        const roundIndex = state.phase.roundIndex;
+        const points = LIVE_ROUNDS[roundIndex]?.pointsPerVote ?? 0;
+        assert.equal(matchup.pointsA, 2 * points * 2);
+        assert.equal(matchup.pointsB, 0);
+        doubled.set(roundIndex, (doubled.get(roundIndex) ?? 0) + 1);
+      }
+    }
+
+    assert.deepEqual([...seenRounds].sort(), [0, 1, 2]);
+    assert.equal(state.rounds.length, 3);
+    assert.equal(doubled.get(0), 8);
+    assert.equal(doubled.get(1), 8);
+    assert.equal(doubled.get(2), 8);
+    assert.equal(state.phase.name, "final");
+    const total = state.players.reduce((sum, player) => sum + player.score, 0);
+    assert.equal(total, 19200);
+  });
+});

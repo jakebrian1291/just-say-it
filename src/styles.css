@@ -1,0 +1,182 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Archivo Black";
+  src: url("/fonts/archivo-black-latin-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Figtree;
+  src: url("/fonts/figtree-latin-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Figtree;
+  src: url("/fonts/figtree-latin-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  --color-ink: #16140f;
+  --color-paper: #f7f3ea;
+  --color-yellow: #ffd60a;
+  --color-green: #1fa85a;
+  --color-purple: #6842e8;
+  --color-on-yellow: #16140f;
+  --color-on-green: #062214;
+  --color-on-purple: #f7f3ea;
+  --font-display: "Archivo Black", "Arial Black", Impact, sans-serif;
+  --font-sans: Figtree, "Avenir Next", "Trebuchet MS", sans-serif;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-weight: 500;
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background: var(--color-yellow);
+    color: var(--color-on-yellow);
+  }
+}
+
+.safe-bottom {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+.safe-top {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
+.stage-grid {
+  background-image: radial-gradient(circle, currentColor 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+html.tv-mode,
+html.tv-mode body {
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.tv-overscan {
+  padding: max(3.4vh, 28px) max(3.8vw, 40px);
+}
+
+.tv-stage {
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.tv-stage .press,
+.tv-stage .press-yellow {
+  box-shadow: 6px 6px 0 0 var(--color-ink);
+}
+
+.tv-stage .press-yellow {
+  box-shadow: 6px 6px 0 0 var(--color-yellow);
+}
+
+.tv-code {
+  height: clamp(5.5rem, 14vh, 10rem);
+  font-size: clamp(3rem, 8.2vh, 6rem);
+}
+
+.tv-prompt {
+  font-size: clamp(2.1rem, 5.4vh, 4.5rem);
+}
+
+.tv-answer {
+  font-size: clamp(1.7rem, 4.4vh, 3.75rem);
+}
+
+.tv-hero {
+  font-size: clamp(3.4rem, 10vh, 8rem);
+}
+
+@media (max-height: 820px) {
+  .tv-overscan {
+    padding: max(2.2vh, 16px) max(3vw, 24px);
+  }
+}
+
+.press {
+  box-shadow: 4px 4px 0 0 var(--color-ink);
+}
+
+.press-yellow {
+  box-shadow: 4px 4px 0 0 var(--color-yellow);
+}
+
+.press:active:not(:disabled),
+.press-yellow:active:not(:disabled) {
+  transform: translate(2px, 2px);
+}
+
+.press:active:not(:disabled) {
+  box-shadow: 1px 1px 0 0 var(--color-ink);
+}
+
+.press-yellow:active:not(:disabled) {
+  box-shadow: 1px 1px 0 0 var(--color-yellow);
+}
+
+.rise {
+  animation: rise 240ms ease-out;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

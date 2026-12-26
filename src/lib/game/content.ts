@@ -1,0 +1,199 @@
+import type { Accent } from "./types.ts";
+
+export const APP_NAME = "Just Say It";
+export const PROMPTS_PER_PLAYER = 4;
+export const MIN_PLAYERS = 2;
+export const MAX_PLAYERS = 8;
+export const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+export const ANSWER_MAX = 80;
+export const NAME_MAX = 14;
+
+export interface RoundDef {
+  title: string;
+  kicker: string;
+  detail: string;
+  pointsPerVote: number;
+  accent: Accent;
+}
+
+export const ROUND_THREE: RoundDef = {
+  title: "Round 3",
+  kicker: "Purple",
+  detail: "Four harder prompts. Every vote is worth 300.",
+  pointsPerVote: 300,
+  accent: "purple",
+};
+
+export const LIVE_ROUNDS: RoundDef[] = [
+  {
+    title: "Round 1",
+    kicker: "Yellow",
+    detail: "Four prompts each. A vote is worth 100.",
+    pointsPerVote: 100,
+    accent: "yellow",
+  },
+  {
+    title: "Round 2",
+    kicker: "Green",
+    detail: "Four more. Every vote is worth 200.",
+    pointsPerVote: 200,
+    accent: "green",
+  },
+  ROUND_THREE,
+];
+
+export const PROMPTS = [
+  "The worst thing to yell during a wedding vow",
+  "A rejected slogan for the DMV",
+  "What the family group chat renamed itself",
+  "A terrible name for a new toothpaste",
+  "The first rule of a very small cult",
+  "Something you should never high-five about",
+  "A movie sequel that explains too much",
+  "The real reason the elevator music stopped",
+  "What a GPS says when it has given up",
+  "An item that should only be sold at 3 a.m.",
+  "A perfume for people who love spreadsheets",
+  "A law that would pass if toddlers ran Congress",
+  "The worst thing to find in your cereal",
+  "A rejected Olympic sport",
+  "What your phone autocomplete is too honest about",
+  "A museum exhibit that should not exist",
+  "The title of your autobiography, written by your enemies",
+  "Something a pirate would put on a résumé",
+  "The worst ice cream flavor to bring to a funeral",
+  "A warning label for Mondays",
+  "What the statue is actually thinking",
+  "A terrible superpower to have at the office",
+  "The name of a restaurant that will not survive the month",
+  "Something you should not laminate",
+  "A holiday nobody should celebrate",
+  "What aliens wrote on the comment card",
+  "The title of a horror movie about office supplies",
+  "Something that should never be scented",
+  "A job interview question that ends the interview",
+  "The worst theme for a cruise ship",
+  "What the cat would title its memoir",
+  "A sportscaster calling a very small event",
+  "The name of a yoga pose invented out of spite",
+  "Something you regret saying to a Roomba",
+  "A cereal mascot's scandal",
+  "The worst app someone could invent",
+  "What the fortune cookie refused to print",
+  "A terrible name for a babysitter",
+  "The subtitle of a nature documentary gone wrong",
+  "Something that does not belong in a time capsule",
+  "The worst password hint",
+  "What the snowman said in July",
+  "A billboard on the highway to nowhere",
+  "The name of a boy band made of substitute teachers",
+  "Something you should never bedazzle",
+  "A weather forecast with an attitude",
+  "The worst thing to shout in a library",
+  "A new emoji that would ruin Thanksgiving",
+  "What the Wi-Fi network is actually called",
+  "A children's book that got the tone wrong",
+  "The worst filling for a fancy chocolate",
+  "Something a knight would file a complaint about",
+  "A college major that guarantees regret",
+  "The title of a song about leftovers",
+  "What the vending machine whispered",
+  "A terrible reason to call an ambulance",
+  "The name of a candle that clears a room",
+  "Something you should not give a speech about",
+  "A rejected slogan for a dentist",
+  "What the moon would post online",
+  "The worst team-building exercise",
+  "A museum audio guide that is too honest",
+  "Something that should not be inflatable",
+  "The name of a shampoo for villains",
+  "A traffic sign we still don't have",
+  "What the leftovers say about you",
+  "A terrible magic trick to perform",
+  "The worst thing to monogram",
+  "A podcast that should have stayed a thought",
+  "Something you should never put in a blender",
+  "The title of a romance novel set at the DMV",
+  "A new rule for musical chairs",
+  "What the houseplant is plotting",
+  "The worst award a person can win",
+  "A slogan for a very nervous airline",
+  "Something a ghost would use a coupon on",
+  "A breakfast cereal for people who have given up",
+  "A rejected safety briefing",
+  "What you named the group project",
+  "The worst thing to hear from a barber",
+  "A holiday card that should not have been sent",
+  "Something you should not teach a parrot",
+  "The title of a self-help book for goldfish",
+  "A sport where the trophy is an apology",
+];
+
+export const ROUND_THREE_PROMPTS = [
+  "The footnote a dragon would add to a ceasefire",
+  "What the night-shift gargoyle files in its incident report",
+  "A eulogy for a houseplant that outlived three roommates",
+  "The secret clause in a contract signed with a raccoon",
+  "What the last payphone in town confesses at closing",
+  "A toast delivered by the villain's understudy",
+  "The rejected chapter title from a cookbook written by a lighthouse",
+  "Something the moon keeps in a locked drawer",
+  "A complaint letter from a haunted elevator to building management",
+  "The pep talk a retired mascot gives before a spelling bee",
+  "What the oracle charges extra to leave unsaid",
+  "A field guide entry for a creature that only appears in group chats",
+  "The inscription on a trophy nobody was brave enough to claim",
+  "What a time traveler packed for a Tuesday that never happened",
+  "The house rule a submarine adds after one very long voyage",
+  "A weather report written by someone who lost an argument with a cloud",
+  "The apology note taped to a cursed office chair",
+  "What the backup singer whispers during the key change",
+  "A museum placard for an artifact that refuses to be explained",
+  "The last line of a bedtime story told by a night-shift security guard",
+  "Something a chess clock would say if it could unionize",
+  "The name of a support group for people haunted by unread emails",
+  "A wedding toast from the person who brought the wrong cake",
+  "What the vending machine puts in the suggestion box",
+  "The missing verse of a sea shanty about office politics",
+  "A warning carved into the handle of a borrowed umbrella",
+  "The review a food critic writes after eating only the garnish",
+  "What the spare key knows and will not tell the landlord",
+  "A pep rally chant for a team that only plays in the rain",
+  "The caption under a yearbook photo nobody wants reprinted",
+  "Something the hotel bible has underlined in three different inks",
+  "A job posting for the person who apologizes to the printer",
+  "The secret menu item named after a minor municipal scandal",
+  "What the scarecrow files as a noise complaint",
+  "A lullaby written for a smoke alarm with stage fright",
+  "The fine print on a coupon that only works during a blackout",
+  "Something a retired magician refuses to explain at dinner",
+  "The title of a TED talk given by a very tired crossing guard",
+  "A postcard from a town that exists only on Tuesdays",
+  "What the group project ghost leaves in the shared document",
+  "The oath sworn by the last person holding the aux cord",
+  "A nature documentary line about the office microwave",
+  "The reason the town clock runs four minutes fast on purpose",
+  "Something you whisper to a locked filing cabinet",
+  "A breakup text written by a GPS that took it personally",
+  "The acceptance speech for an award given to the wrong twin",
+  "What the night librarian stamps on a book that came back changed",
+  "A recipe card found inside a wall during a very quiet renovation",
+];
+
+export function cleanAnswer(raw: string): string {
+  return raw.replace(/\s+/g, " ").trim().slice(0, ANSWER_MAX);
+}
+
+export function cleanName(raw: string): string | null {
+  const name = raw.replace(/\s+/g, " ").trim().slice(0, NAME_MAX);
+  if (!name) return null;
+  if (!/^[A-Za-z0-9][A-Za-z0-9 '._-]*$/.test(name)) return null;
+  return name;
+}
+
+export function cleanCode(raw: string): string | null {
+  const code = raw.toUpperCase().replace(/\s+/g, "");
+  if (code.length !== 4) return null;
+  if (![...code].every((ch) => ROOM_ALPHABET.includes(ch))) return null;
+  return code;
+}

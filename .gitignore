@@ -1,0 +1,14 @@
+node_modules/
+.pglite/
+.vercel/
+.tanstack/
+.output/
+dist/
+.node_modules.lock
+*.log
+.DS_Store
+screenshots/*.png
+screenshots/*.json
+attachments/
+artifacts/
+.grok/preview.pid
