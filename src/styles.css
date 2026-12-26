@@ -401,9 +401,175 @@ html.tv-mode body {
   animation: qp-score-bump 220ms ease-in-out infinite;
 }
 
-/* Big wide-and-tall Quiplash rectangular leaderboard bars */
-.qp-leader-bar {
-  box-shadow: 6px 6px 0 0 #0e172a;
+/* ===== 3:4 portrait player-card leaderboard ===== */
+.qp-leader-board {
+  --lb-gap: clamp(10px, 1.6vw, 30px);
+  --lb-row-gap: clamp(10px, 2vh, 26px);
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--lb-row-gap);
+  /* room for the hard offset shadow, leader glow and pop-in overshoot */
+  padding: 6px 14px 16px;
+}
+.qp-leader-board-flow {
+  min-height: min(70dvh, 760px);
+}
+.qp-leader-row {
+  container-type: size;
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--lb-gap);
+}
+.qp-leader-card {
+  /* Fit the largest 3:4 card that respects both the row height and the column width */
+  --card-h: min(
+    100cqh,
+    calc((100cqw - (var(--lb-cols, 4) - 1) * var(--lb-gap)) / var(--lb-cols, 4) * 4 / 3)
+  );
+  position: relative;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  height: var(--card-h);
+  width: calc(var(--card-h) * 3 / 4);
+  aspect-ratio: 3 / 4;
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 4px solid #0e172a;
+  border-bottom-width: 6px;
+  border-radius: clamp(14px, 3.2cqh, 28px);
+  box-shadow: 7px 8px 0 0 #0e172a;
+}
+.qp-leader-card.is-leader {
+  box-shadow:
+    7px 8px 0 0 #0e172a,
+    0 0 0 5px #ffd000,
+    0 0 30px 8px rgba(255, 208, 0, 0.7);
+}
+.qp-leader-card-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 2cqw;
+  padding: 4.5cqh 5cqw 0;
+  flex: 0 0 auto;
+}
+.qp-leader-rank {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.4cqw;
+  border: max(2px, 0.7cqh) solid #0e172a;
+  border-radius: 2.4cqh;
+  background: #0e172a;
+  color: #fffdf7;
+  font-family: var(--font-display);
+  font-size: 8.4cqh;
+  line-height: 1;
+  padding: 1.1cqh 2.6cqw;
+  box-shadow: 0.6cqh 0.6cqh 0 0 rgba(14, 23, 42, 0.45);
+}
+.qp-leader-rank.is-leader {
+  background: #ffd000;
+  color: #0e172a;
+}
+.qp-leader-rank svg {
+  width: 6.6cqh;
+  height: 6.6cqh;
+}
+.qp-leader-delta {
+  display: inline-flex;
+  align-items: center;
+  border: max(2px, 0.7cqh) solid #0e172a;
+  border-radius: 2.2cqh;
+  background: #ffd000;
+  color: #0e172a;
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  font-size: 6.2cqh;
+  line-height: 1;
+  padding: 1.2cqh 2.4cqw;
+  box-shadow: 0.6cqh 0.6cqh 0 0 #0e172a;
+}
+.qp-leader-card-mid {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2.6cqh;
+  padding: 1.5cqh 5cqw 1cqh;
+}
+.qp-leader-medal {
+  width: 54cqw;
+  aspect-ratio: 1 / 1;
+  max-height: 100%;
+  flex: 0 1 auto;
+  min-height: 0;
+  border-radius: 999px;
+  background: #fffdf7;
+  border: max(3px, 0.9cqh) solid #0e172a;
+  display: grid;
+  place-items: center;
+  box-shadow: 0.8cqh 0.8cqh 0 0 #0e172a;
+}
+.qp-leader-avatar {
+  width: 86% !important;
+  height: 86% !important;
+}
+.qp-leader-name {
+  font-family: var(--font-display);
+  font-size: 9.2cqh;
+  line-height: 0.98;
+  text-align: center;
+  max-width: 100%;
+  color: #fffdf7;
+  -webkit-text-stroke: max(1.5px, 0.45cqh) #0e172a;
+  paint-order: stroke fill;
+  text-shadow: 0 0.5cqh 0 #0e172a, 0.5cqh 0.5cqh 0 #0e172a;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+.qp-leader-score {
+  position: relative;
+  z-index: 1;
+  margin: 0 5.5cqw 5cqh;
+  flex: 0 0 auto;
+  background: #0e172a;
+  border: max(3px, 0.8cqh) solid #0e172a;
+  border-radius: 2.6cqh;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 1.8cqw;
+  padding: 2.2cqh 2cqw 2.6cqh;
+  box-shadow: 0.7cqh 0.7cqh 0 0 rgba(14, 23, 42, 0.4);
+}
+.qp-leader-score-num {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  font-size: 14cqh;
+  line-height: 0.9;
+}
+.qp-leader-score-pts {
+  font-family: var(--font-display);
+  font-size: 4.6cqh;
+  letter-spacing: 0.12em;
+  color: rgba(255, 253, 247, 0.78);
 }
 .qp-title-sm {
   font-family: var(--font-display);
