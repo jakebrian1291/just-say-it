@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Check,
@@ -23,7 +23,7 @@ import { useTvMode } from "@/components/game/use-tv-mode";
 import { QuipAvatar, avatarPaletteFor } from "@/lib/game/avatars";
 import { LIVE_ROUNDS } from "@/lib/game/content";
 import type { HostPersona } from "@/lib/game/host-voice";
-import { playUiClick, primeAudio } from "@/lib/game/sfx";
+import { playChomp, playScoreTick, playUiClick, primeAudio } from "@/lib/game/sfx";
 import type { PublicMatchup, PublicPhase, PublicPlayer, PublicRoom } from "@/lib/game/types";
 
 export function TvScreen({ code, token }: { code: string; token: string | null }) {
@@ -221,7 +221,7 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
       ) : null}
 
       {/* MAIN STAGE */}
-      <section className="mt-3 flex min-h-0 flex-1 flex-col">
+      <section className="relative z-0 mt-3 flex min-h-0 flex-1 flex-col overflow-hidden">
         {room.phase.name === "lobby" ? (
           <LobbyStage
             code={code}
@@ -271,12 +271,12 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
         <p className="mt-2 rounded-2xl bg-coral px-4 py-2 text-center font-bold text-paper qp-pill">{note}</p>
       ) : null}
 
-      <footer className="mt-3 flex items-center justify-between gap-3">
+      <footer className="relative z-40 mt-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
         {room.phase.name === "lobby" ? (
           <p className={`font-bold text-paper/90 ${tvMode ? "text-xl" : "text-sm"}`}>
             {room.players.length < 2
               ? "Need at least 2 players to start!"
-              : `${room.players.length} players ready · Press Space or Start!`}
+              : `${room.players.length} players ready · Press Space or Start! (or VIP ${room.players[0]?.name ?? ""} on their phone)`}
           </p>
         ) : (
           <p className={`font-bold opacity-85 ${tvMode ? "text-lg" : "text-xs sm:text-sm"}`}>
@@ -418,6 +418,11 @@ function LobbyStage({
                   <span className={`mt-1.5 w-full truncate font-display text-ink ${tv ? "text-2xl" : "text-lg"}`}>
                     {player.name}
                   </span>
+                  {index === 0 ? (
+                    <span className="mt-1 inline-flex items-center rounded-full bg-coral px-2.5 py-0.5 text-xs font-bold tracking-wider text-paper qp-pill">
+                      ★ VIP
+                    </span>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -628,8 +633,77 @@ function AnswerCard({
   tilt: "left" | "right";
   tv: boolean;
 }) {
+  const cardRef = useRef<HTMLElement>(null);
+  const authorRef = useRef<HTMLDivElement>(null);
+  const pointsRef = useRef<HTMLSpanElement>(null);
+  const [flight, setFlight] = useState<{ x0: number; y0: number; dx: number; dy: number } | null>(null);
+  const [eaten, setEaten] = useState(0);
+  const [chomping, setChomping] = useState(false);
+
+  const earned = reveal ? (points ?? 0) : 0;
+  const authorPlayer =
+    reveal && author
+      ? (authorIdx != null && players[authorIdx]?.name === author
+          ? players[authorIdx]
+          : players.find((p) => p.name === author)) ?? null
+      : null;
+  const finalScore = authorPlayer?.score ?? 0;
+  const shownScore = Math.max(0, finalScore - earned + eaten);
+
+  // Points fly from the answer's points badge into the author's avatar, which
+  // chomps them up while the score counter ticks upward.
+  useEffect(() => {
+    if (!reveal) return;
+    setEaten(0);
+    setChomping(false);
+    setFlight(null);
+    if (earned <= 0) return;
+    const timers: number[] = [];
+    const steps = Math.max(1, Math.min(votes || 1, 8));
+    const flyAt = unanimousWin ? 2600 : 1500;
+    const flyMs = 850;
+    timers.push(
+      window.setTimeout(() => {
+        const card = cardRef.current?.getBoundingClientRect();
+        const from = pointsRef.current?.getBoundingClientRect();
+        const to = authorRef.current?.getBoundingClientRect();
+        if (card && from && to) {
+          const x0 = from.left + from.width / 2 - card.left;
+          const y0 = from.top + from.height / 2 - card.top;
+          setFlight({
+            x0,
+            y0,
+            dx: to.left + to.width / 2 - card.left - x0,
+            dy: to.top + to.height / 2 - card.top - y0,
+          });
+        }
+      }, flyAt),
+    );
+    timers.push(
+      window.setTimeout(() => {
+        setFlight(null);
+        setChomping(true);
+        playChomp();
+        for (let i = 1; i <= steps; i += 1) {
+          timers.push(
+            window.setTimeout(() => {
+              setEaten(Math.round((earned * i) / steps));
+              playScoreTick(i);
+              if (i % 2 === 0) playChomp();
+            }, i * 110),
+          );
+        }
+        timers.push(window.setTimeout(() => setChomping(false), steps * 110 + 350));
+      }, flyAt + flyMs),
+    );
+    return () => {
+      for (const t of timers) window.clearTimeout(t);
+    };
+  }, [reveal, earned, votes, unanimousWin, side]);
+
   return (
     <article
+      ref={cardRef}
       className={`qp-card relative flex min-h-0 flex-col justify-between rounded-3xl p-5 sm:p-6 ${
         tilt === "left" ? "qp-card-tilt-l" : "qp-card-tilt-r"
       } ${winner ? "ring-6 ring-yellow" : ""}`}
@@ -642,13 +716,25 @@ function AnswerCard({
 
         {reveal && author ? (
           <div className="qp-pop-in flex items-center gap-2 rounded-full bg-yellow py-1 pr-3.5 pl-1.5 text-ink qp-pill">
-            <QuipAvatar
-              seed={author}
-              index={authorIdx}
-              size={tv ? 42 : 34}
-              mood={winner ? "hyped" : "shocked"}
-            />
+            <div ref={authorRef} className={`grid place-items-center ${chomping ? "qp-chomp" : ""}`}>
+              <QuipAvatar
+                seed={author}
+                index={authorIdx}
+                size={tv ? 46 : 36}
+                mood={chomping ? "chomp" : winner || earned > 0 ? "hyped" : "shocked"}
+              />
+            </div>
             <span className={`font-display ${tv ? "text-2xl" : "text-lg"}`}>{author}</span>
+            {authorPlayer ? (
+              <span
+                className={`ml-1 rounded-xl bg-ink px-2.5 py-0.5 font-display tabular-nums text-yellow qp-pill ${
+                  tv ? "text-2xl" : "text-lg"
+                } ${chomping ? "qp-score-bump" : ""}`}
+                aria-label={`${author} score`}
+              >
+                {shownScore}
+              </span>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -660,32 +746,36 @@ function AnswerCard({
         </p>
       </div>
 
-      {/* Bottom Reveal: Voter Avatar Chips + Points */}
+      {/* Bottom Reveal: Who Voted For This + Points */}
       {reveal ? (
         <div className="flex flex-wrap items-end justify-between gap-2 border-t-3 border-ink/15 pt-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {voters.length > 0 ? (
-              voters.map((voterName, idx) => {
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <span className={`font-bold tracking-widest text-electric ${tv ? "text-base" : "text-xs"}`}>
+              {voters.length > 0
+                ? `${votes} VOTE${votes === 1 ? "" : "S"} FROM`
+                : "NO VOTES"}
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {voters.map((voterName, idx) => {
                 const pIdx = players.findIndex((p) => p.name === voterName);
                 return (
                   <span
                     key={`${voterName}-${idx}`}
-                    className="qp-pop-in inline-flex items-center gap-1 rounded-full bg-electric/15 py-0.5 pr-2.5 pl-1 text-xs font-bold text-ink qp-pill sm:text-sm"
+                    className={`qp-pop-in inline-flex items-center gap-1.5 rounded-full bg-electric/15 py-0.5 pr-3 pl-1 font-bold text-ink qp-pill ${
+                      tv ? "text-lg" : "text-sm"
+                    }`}
                     style={{ animationDelay: `${160 + idx * 140}ms` }}
                   >
-                    <QuipAvatar seed={voterName} index={pIdx >= 0 ? pIdx : idx} size={24} mood="happy" />
+                    <QuipAvatar seed={voterName} index={pIdx >= 0 ? pIdx : idx} size={tv ? 32 : 24} mood="happy" />
                     {voterName}
                   </span>
                 );
-              })
-            ) : (
-              <span className="text-sm font-bold text-ink/50">
-                {votes === 0 ? "0 votes" : `${votes} vote${votes === 1 ? "" : "s"}`}
-              </span>
-            )}
+              })}
+            </div>
           </div>
 
           <span
+            ref={pointsRef}
             className={`qp-pop-in rounded-2xl px-3.5 py-1 font-display tabular-nums qp-pill ${
               winner ? "bg-green text-ink" : "bg-ink/10 text-ink"
             } ${tv ? "text-3xl" : "text-xl"}`}
@@ -696,6 +786,25 @@ function AnswerCard({
       ) : (
         <div className="h-6" />
       )}
+
+      {/* Flying points that get gobbled by the author */}
+      {flight ? (
+        <span
+          className={`qp-points-fly pointer-events-none absolute z-40 rounded-2xl bg-green px-3 py-0.5 font-display text-ink qp-pill ${
+            tv ? "text-4xl" : "text-2xl"
+          }`}
+          style={
+            {
+              left: flight.x0,
+              top: flight.y0,
+              "--dx": `${flight.dx}px`,
+              "--dy": `${flight.dy}px`,
+            } as CSSProperties
+          }
+        >
+          +{earned}
+        </span>
+      ) : null}
 
       {/* Explosive Unanimous JUST SAY IT! Stamp */}
       {unanimousWin ? (

@@ -219,7 +219,11 @@ async function commit(
       const stored = await save(room);
       if (!stored) continue;
     }
-    return present(room, token, as, now);
+    // A VIP (first player) driving the show sends a player token on a host-style
+    // action; answer them as the player they are, not as a host/audience screen.
+    const presentAs: SyncInput["as"] =
+      as === "host" && token !== room.secrets.hostToken && room.secrets.tokens[token] ? "player" : as;
+    return present(room, token, presentAs, now);
   }
   return { ok: false, message: "The room is busy. Try again." };
 }
@@ -327,8 +331,14 @@ async function runAction(action: RoomAction): Promise<ClientResult> {
   }
 
   return commit(action.code, action.token, "host", (room, now) => {
-    if (room.secrets.hostToken !== action.token) {
-      return { ok: false, message: "Only the host screen can do that." };
+    const isHost = room.secrets.hostToken === action.token;
+    const actorId = room.secrets.tokens[action.token];
+    const vipId = room.state.players[0]?.id;
+    const isVip = Boolean(actorId && vipId && actorId === vipId);
+    if (action.type === "kick") {
+      if (!isHost) return { ok: false, message: "Only the host screen can do that." };
+    } else if (!isHost && !isVip) {
+      return { ok: false, message: "Only the host screen or the VIP (first player) can do that." };
     }
     if (action.type === "kick") {
       const kicked = applyKick(room.state, action.playerId);

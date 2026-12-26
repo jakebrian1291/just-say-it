@@ -203,6 +203,7 @@ function Controller({
   usePhaseChime(room.phase.name);
 
   const meIndex = room.players.findIndex((p) => p.id === you.playerId);
+  const isVip = meIndex === 0 && you.playerId != null;
   const me = meIndex >= 0 ? room.players[meIndex] : null;
   const studioClass =
     room.phase.name === "lobby" || room.phase.name === "final"
@@ -218,6 +219,7 @@ function Controller({
               <div className="flex items-center gap-1.5 rounded-full bg-paper py-1 pr-3 pl-1.5 text-ink qp-pill">
                 <QuipAvatar seed={me.id} index={meIndex} size={30} mood="happy" />
                 <span className="max-w-[7.5rem] truncate text-sm font-bold">{me.name}</span>
+                {meIndex === 0 ? <VipBadge /> : null}
               </div>
             ) : (
               <Wordmark />
@@ -227,7 +229,9 @@ function Controller({
         </header>
 
         <div className="mt-4 flex flex-1 flex-col">
-          {room.phase.name === "lobby" ? <Waiting room={room} myId={you.playerId} /> : null}
+          {room.phase.name === "lobby" ? (
+            <Waiting room={room} myId={you.playerId} code={code} token={token} run={run} />
+          ) : null}
           {room.phase.name === "intro" && room.round ? (
             <div className="rise flex flex-1 flex-col justify-center">
               <div className="qp-card rounded-3xl p-6 text-center">
@@ -259,6 +263,9 @@ function Controller({
           ) : null}
           {room.phase.name === "final" ? <Rank room={room} you={you} title="Final Results" big /> : null}
         </div>
+        {isVip && room.phase.name !== "lobby" ? (
+          <VipShowControls code={code} token={token} room={room} run={run} />
+        ) : null}
         {netError ? (
           <p className="mt-3 rounded-2xl bg-coral px-3 py-2 text-center text-sm font-bold text-paper qp-pill">
             {netError}
@@ -269,14 +276,58 @@ function Controller({
   );
 }
 
-function Waiting({ room, myId }: { room: PublicRoom; myId: string | null }) {
+function VipBadge() {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-coral px-2 py-0.5 text-[11px] font-bold tracking-wider text-paper qp-pill">
+      ★ VIP
+    </span>
+  );
+}
+
+function Waiting({
+  room,
+  myId,
+  code,
+  token,
+  run,
+}: {
+  room: PublicRoom;
+  myId: string | null;
+  code: string;
+  token: string;
+  run: ReturnType<typeof useRoom>["run"];
+}) {
+  const isVip = myId != null && room.players[0]?.id === myId;
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const missing = Math.max(0, 2 - room.players.length);
+  const canStart = isVip && missing === 0 && !busy;
+
+  async function start() {
+    if (!canStart) return;
+    primeAudio();
+    playUiClick();
+    setBusy(true);
+    setNote("");
+    const res = await run({ type: "start", code, token });
+    if (!res.ok) setNote(res.message);
+    setBusy(false);
+  }
+
   return (
     <div className="rise flex flex-1 flex-col">
       <div className="qp-card rounded-3xl p-5 text-center">
         <p className="font-display text-4xl leading-none text-ink">You're in!</p>
-        <p className="mt-2 text-base font-bold text-ink/70">
-          Watch the TV. The host starts once everyone's here.
-        </p>
+        {isVip ? (
+          <p className="mt-2 text-base font-bold text-ink/70">
+            <span className="mr-1 inline-flex align-middle"><VipBadge /></span>
+            You're the VIP — you can start the game!
+          </p>
+        ) : (
+          <p className="mt-2 text-base font-bold text-ink/70">
+            Watch the TV. The VIP or the host starts once everyone's here.
+          </p>
+        )}
       </div>
       <ul className="mt-4 grid gap-2.5">
         {room.players.map((player, index) => (
@@ -288,12 +339,88 @@ function Waiting({ room, myId }: { room: PublicRoom; myId: string | null }) {
           >
             <QuipAvatar seed={player.id} index={index} size={38} mood="happy" />
             <span className="text-lg">{player.name}</span>
-            {player.id === myId ? (
-              <span className="ml-auto rounded-full bg-ink px-2.5 py-0.5 text-xs text-paper">YOU</span>
-            ) : null}
+            <span className="ml-auto flex items-center gap-1.5">
+              {index === 0 ? <VipBadge /> : null}
+              {player.id === myId ? (
+                <span className="rounded-full bg-ink px-2.5 py-0.5 text-xs text-paper">YOU</span>
+              ) : null}
+            </span>
           </li>
         ))}
       </ul>
+      {isVip ? (
+        <div className="mt-auto pt-4">
+          <button
+            type="button"
+            onClick={() => void start()}
+            disabled={!canStart}
+            className="qp-btn h-16 w-full rounded-2xl bg-yellow px-3 font-display text-2xl leading-tight text-ink disabled:opacity-50"
+          >
+            {busy
+              ? "Starting…"
+              : missing > 0
+                ? `Waiting for ${missing} more player${missing === 1 ? "" : "s"}…`
+                : "EVERYBODY'S IN! START GAME"}
+          </button>
+          {note ? (
+            <p className="mt-2 rounded-2xl bg-coral px-3 py-2 text-center text-sm font-bold text-paper qp-pill">{note}</p>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function VipShowControls({
+  code,
+  token,
+  room,
+  run,
+}: {
+  code: string;
+  token: string;
+  room: PublicRoom;
+  run: ReturnType<typeof useRoom>["run"];
+}) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const phase = room.phase.name;
+  const label =
+    phase === "final"
+      ? "Play Again!"
+      : phase === "writing"
+        ? "Close Writing"
+        : phase === "vote"
+          ? "Reveal Votes!"
+          : "Next →";
+
+  async function go() {
+    if (busy) return;
+    primeAudio();
+    playUiClick();
+    setBusy(true);
+    setNote("");
+    const res = await run(
+      phase === "final" ? { type: "rematch", code, token } : { type: "advance", code, token },
+    );
+    if (!res.ok) setNote(res.message);
+    setBusy(false);
+  }
+
+  return (
+    <div className="mt-3">
+      <button
+        type="button"
+        onClick={() => void go()}
+        disabled={busy}
+        className="qp-btn flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-paper font-display text-xl text-ink disabled:opacity-50"
+      >
+        <span className="rounded-full bg-coral px-2 py-0.5 text-[11px] font-bold tracking-wider text-paper">★ VIP</span>
+        {busy ? "…" : label}
+      </button>
+      {note ? (
+        <p className="mt-2 rounded-2xl bg-coral px-3 py-2 text-center text-sm font-bold text-paper qp-pill">{note}</p>
+      ) : null}
     </div>
   );
 }

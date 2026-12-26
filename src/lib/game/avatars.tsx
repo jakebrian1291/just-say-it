@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 
-export type AvatarMood = "idle" | "happy" | "hyped" | "shocked" | "winner";
+export type AvatarMood = "idle" | "happy" | "hyped" | "shocked" | "winner" | "chomp";
 
 interface AvatarPalette {
   body: string;
@@ -167,7 +167,7 @@ export function QuipAvatar({
       <Accessory kind={palette.accessory} winner={mood === "winner"} />
       <ellipse cx="30" cy="58" rx="6" ry="3.8" fill={palette.cheek} opacity="0.85" />
       <ellipse cx="70" cy="58" rx="6" ry="3.8" fill={palette.cheek} opacity="0.85" />
-      {mood === "hyped" || mood === "winner" ? (
+      {mood === "hyped" || mood === "winner" || mood === "chomp" ? (
         <>
           <path d="M31 48 Q38 39 45 48" fill="none" stroke={stroke} strokeWidth="5" strokeLinecap="round" />
           <path d="M55 48 Q62 39 69 48" fill="none" stroke={stroke} strokeWidth="5" strokeLinecap="round" />
@@ -184,6 +184,11 @@ export function QuipAvatar({
       )}
       {mood === "shocked" ? (
         <ellipse cx="50" cy="64" rx="7" ry="8" fill="#0e172a" />
+      ) : mood === "chomp" ? (
+        <g className="qp-mouth-chomp">
+          <ellipse cx="50" cy="65" rx="15" ry="12" fill="#0e172a" stroke={stroke} strokeWidth="3.5" />
+          <ellipse cx="50" cy="71" rx="8" ry="4" fill="#ff5c7c" />
+        </g>
       ) : mood === "hyped" || mood === "winner" ? (
         <>
           <path d="M36 58 Q50 76 64 58 Z" fill="#0e172a" stroke={stroke} strokeWidth="3.5" strokeLinejoin="round" />

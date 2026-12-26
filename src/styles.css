@@ -364,3 +364,39 @@ html.tv-mode body {
     transition: none !important;
   }
 }
+
+/* Reveal: points fly into the author, who chomps them up */
+@keyframes qp-points-fly {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
+  15% { opacity: 1; transform: translate(-50%, -50%) scale(1.25); }
+  85% { opacity: 1; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.8); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.2); }
+}
+.qp-points-fly {
+  animation: qp-points-fly 850ms cubic-bezier(0.45, 0, 0.3, 1) both;
+}
+@keyframes qp-chomp {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  30% { transform: scale(1.22, 0.86) rotate(-4deg); }
+  60% { transform: scale(0.92, 1.14) rotate(3deg); }
+}
+.qp-chomp {
+  animation: qp-chomp 220ms ease-in-out infinite;
+}
+@keyframes qp-mouth-chomp {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.25); }
+}
+.qp-mouth-chomp {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: qp-mouth-chomp 220ms ease-in-out infinite;
+}
+@keyframes qp-score-bump {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.18); }
+}
+.qp-score-bump {
+  display: inline-block;
+  animation: qp-score-bump 220ms ease-in-out infinite;
+}

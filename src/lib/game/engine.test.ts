@@ -98,10 +98,10 @@ describe("full show", () => {
         for (const id of eligibleVoterIds(state, matchup)) {
           assert.equal(applyVote(state, id, "a", now).ok, true);
         }
+        // All eligible votes are in: voting stops and the reveal starts immediately.
+        assert.equal(state.phase.name, "reveal");
       }
       if (state.phase.name === "round3" || state.phase.name === "lobby") break;
-      now = state.phase.endsAt;
-      tick(state, now);
       if (state.phase.name === "reveal") {
         const matchup = currentMatchup(state);
         assert.ok(matchup);
@@ -111,6 +111,8 @@ describe("full show", () => {
         assert.equal(matchup.pointsB, 0);
         doubled.set(roundIndex, (doubled.get(roundIndex) ?? 0) + 1);
       }
+      now = state.phase.endsAt;
+      tick(state, now);
     }
 
     assert.deepEqual([...seenRounds].sort(), [0, 1, 2]);
@@ -122,4 +124,39 @@ describe("full show", () => {
     const total = state.players.reduce((sum, player) => sum + player.score, 0);
     assert.equal(total, 19200);
   });
+});
+
+describe("voting closes early", () => {
+  function toVote(n: number) {
+    const state = room(n);
+    let now = 1_000_000;
+    applyStart(state, now);
+    for (let i = 0; i < 4 && state.phase.name !== "vote"; i += 1) {
+      if (state.phase.name === "writing") {
+        for (const player of state.players) {
+          const entries = inbox(state, player.id).map((card) => ({ matchupId: card.matchupId, text: "x" }));
+          applyLock(state, player.id, entries, now);
+        }
+      }
+      if (state.phase.name !== "intro" && state.phase.name !== "writing") break;
+      now = state.phase.endsAt;
+      tick(state, now);
+    }
+    assert.equal(state.phase.name, "vote");
+    return { state, now };
+  }
+
+  for (const n of [2, 3, 5]) {
+    it("reveals as soon as every eligible voter votes with " + n + " players", () => {
+      const { state, now } = toVote(n);
+      const matchup = currentMatchup(state)!;
+      const voters = eligibleVoterIds(state, matchup);
+      voters.forEach((id, index) => {
+        applyVote(state, id, index % 2 === 0 ? "a" : "b", now + 100);
+        if (index < voters.length - 1) assert.equal(state.phase.name, "vote");
+      });
+      assert.equal(state.phase.name, "reveal");
+      assert.equal(matchup.scored, true);
+    });
+  }
 });

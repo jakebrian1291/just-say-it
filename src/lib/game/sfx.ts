@@ -354,3 +354,12 @@ export function chime(kind: "go" | "win") {
   if (kind === "win") playVoteStart();
   else playUiClick();
 }
+
+// Bite/chomp as a character gobbles up points on the reveal
+export function playChomp() {
+  const c = readyCtx();
+  if (!c) return;
+  const now = c.currentTime;
+  tone(c, { type: "square", freq: 220, endFreq: 90, start: now, dur: 0.09, vol: 0.08, filterFreq: 900 });
+  tone(c, { type: "triangle", freq: 140, endFreq: 60, start: now + 0.05, dur: 0.08, vol: 0.07 });
+}

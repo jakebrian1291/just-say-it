@@ -300,7 +300,15 @@ export function applyVote(state: GameState, playerId: string, side: "a" | "b", n
   if (!voters.includes(playerId)) return { ok: false, message: "You're in this one — no vote." };
   matchup.votes[playerId] = side;
   if (voters.every((id) => matchup.votes[id]) && state.phase.name === "vote") {
-    state.phase.endsAt = Math.min(state.phase.endsAt, now + 700);
+    // Everyone eligible has voted: stop the voting clock and reveal right away.
+    const phase = state.phase;
+    scoreMatchup(state);
+    state.phase = {
+      name: "reveal",
+      roundIndex: phase.roundIndex,
+      matchupIndex: phase.matchupIndex,
+      endsAt: now + REVEAL_MS,
+    };
   }
   return { ok: true };
 }
