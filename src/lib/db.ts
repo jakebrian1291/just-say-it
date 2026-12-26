@@ -105,7 +105,95 @@ function createNeonSql(): Promise<Sql> {
   return globalRef.__pgSqlPromise__;
 }
 
+/**
+ * In-memory room store used instead of PGLite when ROOM_STORE=memory.
+ *
+ * PGLite (Postgres in WASM) peaks well above 1 GB of RAM while it boots, which
+ * gets the process OOM-killed on small hosts such as Render's free tier
+ * (512 MB). Just Say It only stores rooms in one table, so a tiny in-process
+ * store that understands the handful of statements in src/lib/game/api.ts is
+ * enough. Rooms are ephemeral either way (they reset on restart).
+ */
+function createMemorySql(): Promise<Sql> {
+  interface RoomRow {
+    code: string;
+    version: number;
+    state: unknown;
+    secrets: unknown;
+    presence: Record<string, unknown>;
+  }
+  const rooms = new Map<string, RoomRow>();
+  const parse = (v: unknown): unknown => (typeof v === "string" ? JSON.parse(v) : v);
+  const norm = (text: string) =>
+    text
+      .replace(/::jsonb/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+
+  const run = async <T>(text: string, params: unknown[]): Promise<T[]> => {
+    const q = norm(text);
+    if (q.startsWith("select ") && q.includes("from just_say_it_rooms where code = $1")) {
+      const row = rooms.get(String(params[0]));
+      if (!row) return [];
+      if (q.startsWith("select code from")) return [{ code: row.code } as T];
+      return [
+        {
+          code: row.code,
+          version: row.version,
+          state: row.state,
+          secrets: row.secrets,
+          presence: row.presence,
+        } as T,
+      ];
+    }
+    if (q.startsWith("insert into just_say_it_rooms")) {
+      const code = String(params[0]);
+      if (rooms.has(code)) {
+        throw new Error(`duplicate key value violates unique constraint: ${code}`);
+      }
+      rooms.set(code, {
+        code,
+        version: 1,
+        state: parse(params[1]),
+        secrets: parse(params[2]),
+        presence: {},
+      });
+      return [];
+    }
+    if (q.startsWith("update just_say_it_rooms set state = $1")) {
+      const row = rooms.get(String(params[2]));
+      if (!row || row.version !== Number(params[3])) return [];
+      row.state = parse(params[0]);
+      row.secrets = parse(params[1]);
+      row.version += 1;
+      return [{ version: row.version } as T];
+    }
+    if (q.startsWith("update just_say_it_rooms set presence =")) {
+      const row = rooms.get(String(params[1]));
+      if (row) {
+        const patch = parse(params[0]);
+        row.presence = {
+          ...(row.presence ?? {}),
+          ...(patch && typeof patch === "object" ? (patch as Record<string, unknown>) : {}),
+        };
+      }
+      return [];
+    }
+    if (q.startsWith("delete from just_say_it_rooms where code = $1")) {
+      rooms.delete(String(params[0]));
+      return [];
+    }
+    throw new Error(`[db] memory room store: unsupported statement: ${text}`);
+  };
+  return Promise.resolve(toSql(run));
+}
+
+const useMemoryStore =
+  typeof process !== "undefined" && process.env.ROOM_STORE?.trim().toLowerCase() === "memory";
+
 async function createPgliteSql(): Promise<Sql> {
+  if (useMemoryStore) return createMemorySql();
   // Embedded Postgres, imported on demand so it never loads on the Neon path.
   // One in-memory instance per process, shared across HMR module instances, so
   // data survives source edits (it resets on dev-server restart).
