@@ -470,10 +470,22 @@ export function project(
   now: number,
   viewer: { role: YouView["role"]; playerId: string | null; hostMismatch: boolean },
 ): { room: PublicRoom; you: YouView } {
+  const roundDeltas = new Map<string, number>();
+  if (state.phase.name === "score") {
+    const round = state.rounds[state.phase.roundIndex];
+    if (round) {
+      for (const m of round.matchups) {
+        if (!m.scored) continue;
+        roundDeltas.set(m.a.playerId, (roundDeltas.get(m.a.playerId) ?? 0) + m.pointsA);
+        roundDeltas.set(m.b.playerId, (roundDeltas.get(m.b.playerId) ?? 0) + m.pointsB);
+      }
+    }
+  }
   const players: PublicPlayer[] = state.players.map((player) => ({
     id: player.id,
     name: player.name,
     score: player.score,
+    ...(state.phase.name === "score" ? { roundDelta: roundDeltas.get(player.id) ?? 0 } : {}),
     connected: now - (presence[player.id] ?? 0) < CONNECTED_MS,
     ready: readyFor(state, player.id),
   }));

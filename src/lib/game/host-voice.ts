@@ -5,15 +5,22 @@ export type HostPersona = "classic" | "bombastic";
 const VOICE_KEY = "just-say-it:host-voice";
 const PERSONA_KEY = "just-say-it:host-persona";
 const RECENT_LIMIT = 10;
+const TTS_FETCH_TIMEOUT_MS = 6000;
+const LINE_PAUSE_MS = 220;
 
 const recentLines: string[] = [];
 
 let generation = 0;
 let resumeTimer: number | null = null;
+let pauseTimer: number | null = null;
 let cachedVoice: SpeechSynthesisVoice | null = null;
-let primed = false;
-let pendingScript: string[] | null = null;
+let audioUnlocked = false;
+let pendingScript: { lines: string[]; persona: HostPersona } | null = null;
 let currentListener: ((line: string | null) => void) | null = null;
+let autoplayListener: ((blocked: boolean) => void) | null = null;
+let activeAudio: HTMLAudioElement | null = null;
+let activeObjectUrl: string | null = null;
+let activeAbort: AbortController | null = null;
 
 export function hostVoiceKey() {
   return VOICE_KEY;
@@ -39,6 +46,14 @@ export function persistHostPersona(persona: HostPersona) {
   if (typeof window === "undefined") return;
   if (persona === "classic") window.localStorage.removeItem(PERSONA_KEY);
   else window.localStorage.setItem(PERSONA_KEY, persona);
+}
+
+export function isHostAudioUnlocked(): boolean {
+  return audioUnlocked;
+}
+
+export function setHostAutoplayListener(cb: ((blocked: boolean) => void) | null) {
+  autoplayListener = cb;
 }
 
 function synth(): SpeechSynthesis | null {
@@ -80,16 +95,62 @@ function refreshVoice() {
   cachedVoice = pickHostVoice(api.getVoices());
 }
 
-function clearResumeTimer() {
-  if (resumeTimer == null || typeof window === "undefined") return;
-  window.clearInterval(resumeTimer);
-  resumeTimer = null;
+function clearTimers() {
+  if (typeof window === "undefined") return;
+  if (resumeTimer != null) {
+    window.clearInterval(resumeTimer);
+    resumeTimer = null;
+  }
+  if (pauseTimer != null) {
+    window.clearTimeout(pauseTimer);
+    pauseTimer = null;
+  }
+}
+
+function stopAudioElement() {
+  if (activeAbort) {
+    try {
+      activeAbort.abort();
+    } catch {
+      // Ignore abort errors
+    }
+    activeAbort = null;
+  }
+  if (activeAudio) {
+    try {
+      activeAudio.onended = null;
+      activeAudio.onerror = null;
+      activeAudio.pause();
+      activeAudio.removeAttribute("src");
+      activeAudio.load();
+    } catch {
+      // Ignore audio element errors
+    }
+  }
+  if (activeObjectUrl) {
+    try {
+      URL.revokeObjectURL(activeObjectUrl);
+    } catch {
+      // Ignore
+    }
+    activeObjectUrl = null;
+  }
+}
+
+function ensureAudioElement(): HTMLAudioElement | null {
+  if (typeof window === "undefined" || typeof Audio === "undefined") return null;
+  if (!activeAudio) {
+    activeAudio = new Audio();
+    activeAudio.preload = "auto";
+  }
+  return activeAudio;
 }
 
 export function cancelHostVoice() {
   generation += 1;
   pendingScript = null;
-  clearResumeTimer();
+  clearTimers();
+  stopAudioElement();
   currentListener?.(null);
   const api = synth();
   if (!api) return;
@@ -101,17 +162,177 @@ export function cancelHostVoice() {
 }
 
 export function primeHostVoice() {
-  primed = true;
+  audioUnlocked = true;
+  autoplayListener?.(false);
   refreshVoice();
   const api = synth();
   if (api && typeof api.addEventListener === "function") {
     api.addEventListener("voiceschanged", refreshVoice, { once: true });
   }
-  if (pendingScript && pendingScript.length > 0) {
+  ensureAudioElement();
+  if (pendingScript && pendingScript.lines.length > 0) {
     const queued = pendingScript;
     pendingScript = null;
-    speakHost(queued, true, currentListener ?? undefined);
+    speakHost(queued.lines, true, currentListener ?? undefined, queued.persona);
   }
+}
+
+async function fetchNeuralAudio(
+  text: string,
+  persona: HostPersona,
+  signal: AbortSignal,
+): Promise<Blob | null> {
+  if (typeof window === "undefined" || typeof fetch === "undefined") return null;
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), TTS_FETCH_TIMEOUT_MS);
+  const onParentAbort = () => controller.abort();
+  signal.addEventListener("abort", onParentAbort, { once: true });
+
+  try {
+    const params = new URLSearchParams({ text, persona });
+    const res = await fetch(`/api/tts?${params.toString()}`, {
+      method: "GET",
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const ct = res.headers.get("content-type") ?? "";
+    if (!ct.includes("audio/")) return null;
+    const blob = await res.blob();
+    return blob.size > 128 ? blob : null;
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timer);
+    signal.removeEventListener("abort", onParentAbort);
+  }
+}
+
+function playBlob(
+  blob: Blob,
+  myGen: number,
+): Promise<"ended" | "autoplay-blocked" | "error"> {
+  return new Promise((resolve) => {
+    if (myGen !== generation) {
+      resolve("ended");
+      return;
+    }
+    const audio = ensureAudioElement();
+    if (!audio) {
+      resolve("error");
+      return;
+    }
+    if (activeObjectUrl) {
+      try {
+        URL.revokeObjectURL(activeObjectUrl);
+      } catch {
+        // Ignore
+      }
+      activeObjectUrl = null;
+    }
+    const url = URL.createObjectURL(blob);
+    activeObjectUrl = url;
+
+    const cleanup = () => {
+      audio.onended = null;
+      audio.onerror = null;
+      if (activeObjectUrl === url) {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          // Ignore
+        }
+        activeObjectUrl = null;
+      }
+    };
+
+    audio.onended = () => {
+      cleanup();
+      resolve("ended");
+    };
+    audio.onerror = () => {
+      cleanup();
+      resolve("error");
+    };
+
+    audio.src = url;
+    audio.volume = 1;
+    audio.currentTime = 0;
+
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.then === "function") {
+      playPromise
+        .then(() => {
+          audioUnlocked = true;
+          autoplayListener?.(false);
+        })
+        .catch((err: unknown) => {
+          cleanup();
+          const name = err && typeof err === "object" && "name" in err ? String((err as { name: unknown }).name) : "";
+          if (name === "NotAllowedError") {
+            resolve("autoplay-blocked");
+          } else {
+            resolve("error");
+          }
+        });
+    }
+  });
+}
+
+function speakLineWithBrowserFallback(
+  text: string,
+  persona: HostPersona,
+  myGen: number,
+): Promise<void> {
+  return new Promise((resolve) => {
+    const api = synth();
+    if (!api || typeof SpeechSynthesisUtterance === "undefined" || myGen !== generation) {
+      resolve();
+      return;
+    }
+    refreshVoice();
+
+    // Chrome speech synthesis pause workaround
+    if (typeof window !== "undefined" && resumeTimer == null) {
+      resumeTimer = window.setInterval(() => {
+        if (myGen !== generation) {
+          clearTimers();
+          return;
+        }
+        try {
+          if (api.paused) api.resume();
+        } catch {
+          // Ignore
+        }
+      }, 3000);
+    }
+
+    const utter = new SpeechSynthesisUtterance(text);
+    if (cachedVoice) utter.voice = cachedVoice;
+    utter.lang = cachedVoice?.lang || "en-US";
+    utter.rate = persona === "bombastic" ? 1.0 : 1.05;
+    utter.pitch = persona === "bombastic" ? 0.92 : 1.0;
+    utter.volume = 1;
+    utter.onend = () => resolve();
+    utter.onerror = () => resolve();
+    try {
+      api.speak(utter);
+    } catch {
+      resolve();
+    }
+  });
+}
+
+function waitPause(ms: number, myGen: number): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof window === "undefined" || myGen !== generation) {
+      resolve();
+      return;
+    }
+    pauseTimer = window.setTimeout(() => {
+      pauseTimer = null;
+      resolve();
+    }, ms);
+  });
 }
 
 export function speakHost(
@@ -131,76 +352,69 @@ export function speakHost(
     return;
   }
 
-  const api = synth();
-  if (!api || typeof SpeechSynthesisUtterance === "undefined") {
+  if (typeof window === "undefined") {
     onLine?.(clean[0] ?? null);
     return;
   }
 
-  if (!primed) {
-    pendingScript = clean;
-    onLine?.(clean[0] ?? null);
-    return;
-  }
-
-  refreshVoice();
   const myGen = generation;
-  let idx = 0;
+  const abort = new AbortController();
+  activeAbort = abort;
 
-  // Chrome speech synthesis pause workaround
-  if (typeof window !== "undefined") {
-    resumeTimer = window.setInterval(() => {
-      if (myGen !== generation) {
-        clearResumeTimer();
-        return;
-      }
-      try {
-        if (api.paused) api.resume();
-      } catch {
-        // Ignore
-      }
-    }, 3000);
-  }
+  // Show the first line immediately on the subtitle banner while neural audio loads
+  onLine?.(clean[0] ?? null);
 
-  const next = () => {
-    if (myGen !== generation) return;
-    if (idx >= clean.length) {
-      clearResumeTimer();
-      onLine?.(null);
-      return;
-    }
-    const text = clean[idx]!;
-    idx += 1;
-    onLine?.(text);
+  void (async () => {
+    // Prefetch first line immediately; prefetch next line while current line plays
+    let nextFetch: Promise<Blob | null> = fetchNeuralAudio(clean[0]!, persona, abort.signal);
 
-    const utter = new SpeechSynthesisUtterance(text);
-    if (cachedVoice) utter.voice = cachedVoice;
-    utter.lang = cachedVoice?.lang || "en-US";
-    utter.rate = persona === "bombastic" ? 1.0 : 1.05;
-    utter.pitch = persona === "bombastic" ? 0.92 : 1.0;
-    utter.volume = 1;
-    utter.onend = () => {
+    for (let idx = 0; idx < clean.length; idx += 1) {
       if (myGen !== generation) return;
-      if (typeof window !== "undefined") {
-        window.setTimeout(next, 240);
+      const text = clean[idx]!;
+      const currentFetch = nextFetch;
+      if (idx + 1 < clean.length) {
+        nextFetch = fetchNeuralAudio(clean[idx + 1]!, persona, abort.signal);
+      }
+
+      const blob = await currentFetch;
+      if (myGen !== generation) return;
+
+      onLine?.(text);
+
+      if (blob) {
+        const outcome = await playBlob(blob, myGen);
+        if (myGen !== generation) return;
+        if (outcome === "autoplay-blocked") {
+          pendingScript = { lines: clean.slice(idx), persona };
+          autoplayListener?.(true);
+          onLine?.(null);
+          return;
+        }
+        if (outcome === "error") {
+          await speakLineWithBrowserFallback(text, persona, myGen);
+        }
       } else {
-        next();
+        // Neural TTS unavailable or timed out -> seamless browser fallback
+        if (!audioUnlocked) {
+          pendingScript = { lines: clean.slice(idx), persona };
+          autoplayListener?.(true);
+          onLine?.(null);
+          return;
+        }
+        await speakLineWithBrowserFallback(text, persona, myGen);
       }
-    };
-    utter.onerror = () => {
+
       if (myGen !== generation) return;
-      clearResumeTimer();
-      onLine?.(null);
-    };
-    try {
-      api.speak(utter);
-    } catch {
-      clearResumeTimer();
+      if (idx + 1 < clean.length) {
+        await waitPause(LINE_PAUSE_MS, myGen);
+      }
+    }
+
+    if (myGen === generation) {
+      clearTimers();
       onLine?.(null);
     }
-  };
-
-  next();
+  })();
 }
 
 function hashKey(input: string): number {

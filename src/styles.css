@@ -400,3 +400,15 @@ html.tv-mode body {
   display: inline-block;
   animation: qp-score-bump 220ms ease-in-out infinite;
 }
+
+/* Big wide-and-tall Quiplash rectangular leaderboard bars */
+.qp-leader-bar {
+  box-shadow: 6px 6px 0 0 #0e172a;
+}
+.qp-title-sm {
+  font-family: var(--font-display);
+  letter-spacing: 0.015em;
+  -webkit-text-stroke: 2px #0e172a;
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 #0e172a, 3px 3px 0 #0e172a;
+}

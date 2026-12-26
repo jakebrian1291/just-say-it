@@ -55,6 +55,7 @@ export interface PublicPlayer {
   id: string;
   name: string;
   score: number;
+  roundDelta?: number;
   connected: boolean;
   ready: boolean;
 }

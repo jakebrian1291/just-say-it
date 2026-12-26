@@ -51,7 +51,7 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
   const remaining = room ? endsAtOf(room.phase) : null;
   const clock = remaining == null ? null : Math.max(0, remaining - now);
 
-  const { voiceOn, toggleVoice, persona, togglePersona, currentLine, speaking } = useHostVoice(room, clock);
+  const { voiceOn, toggleVoice, persona, togglePersona, currentLine, speaking, needsAudioUnlock, unlockAudio } = useHostVoice(room, clock);
   const { musicOn, toggleMusic, sfxOn, toggleSfx } = useGameAudio(room, clock, speaking);
 
   const voiceToggleRef = useRef(toggleVoice);
@@ -201,6 +201,17 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
           />
         </div>
       </header>
+
+      {needsAudioUnlock && (voiceOn || musicOn) ? (
+        <button
+          type="button"
+          onClick={unlockAudio}
+          className="qp-pop-in fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 cursor-pointer items-center gap-2.5 rounded-full border-4 border-ink bg-yellow px-6 py-3 font-display text-lg tracking-wide text-ink shadow-[6px_6px_0_0_#0e172a] transition hover:scale-105 active:scale-95 sm:text-xl"
+        >
+          <Volume2 className="size-6 shrink-0" aria-hidden />
+          <span>Tap anywhere to turn on Host Voice &amp; Music</span>
+        </button>
+      ) : null}
 
       {/* LIVE ON-SCREEN HOST QUIP BANNER */}
       {currentLine ? (
@@ -826,52 +837,176 @@ function AnswerCard({
 function ScoreboardStage({ room, title, tv }: { room: PublicRoom; title: string; tv: boolean }) {
   const ranked = [...room.players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
   const maxScore = Math.max(100, ranked[0]?.score ?? 100);
-  const dense = tv && ranked.length > 5;
+  const count = ranked.length;
+
+  // Dynamic sizing so 2–4 players get massive chunky rectangles and 5–8 players stay bold & tall with zero overflow
+  const tier: "jumbo" | "large" | "compact" =
+    count <= 3 ? "jumbo" : count <= 5 ? "large" : "compact";
+
+  const avatarSize =
+    tier === "jumbo" ? (tv ? 88 : 68) : tier === "large" ? (tv ? 68 : 54) : tv ? 50 : 42;
+
+  const maxRowHeight =
+    tier === "jumbo" ? "max-h-[168px]" : tier === "large" ? "max-h-[126px]" : "max-h-[92px]";
+
+  const gapClass =
+    tier === "jumbo" ? "gap-4" : tier === "large" ? "gap-3" : "gap-2";
+
+  const padClass =
+    tier === "jumbo"
+      ? tv
+        ? "px-7 py-3"
+        : "px-5 py-2.5"
+      : tier === "large"
+        ? tv
+          ? "px-6 py-2.5"
+          : "px-4 py-2"
+        : tv
+          ? "px-5 py-1.5"
+          : "px-4 py-1.5";
+
+  const rankTextClass =
+    tier === "jumbo"
+      ? tv
+        ? "text-5xl"
+        : "text-3xl sm:text-4xl"
+      : tier === "large"
+        ? tv
+          ? "text-4xl"
+          : "text-2xl sm:text-3xl"
+        : tv
+          ? "text-3xl"
+          : "text-xl sm:text-2xl";
+
+  const nameTextClass =
+    tier === "jumbo"
+      ? tv
+        ? "text-5xl"
+        : "text-3xl sm:text-5xl"
+      : tier === "large"
+        ? tv
+          ? "text-4xl"
+          : "text-2xl sm:text-4xl"
+        : tv
+          ? "text-3xl"
+          : "text-xl sm:text-3xl";
+
+  const scoreTextClass =
+    tier === "jumbo"
+      ? tv
+        ? "text-5xl"
+        : "text-3xl sm:text-5xl"
+      : tier === "large"
+        ? tv
+          ? "text-4xl"
+          : "text-2xl sm:text-4xl"
+        : tv
+          ? "text-3xl"
+          : "text-xl sm:text-3xl";
 
   return (
     <div className="rise flex min-h-0 flex-1 flex-col">
-      <h2 className={`qp-title leading-none text-paper ${tv ? "text-6xl" : "text-4xl sm:text-6xl"}`}>
-        {title}
-      </h2>
-      <ol className="mt-4 grid min-h-0 flex-1 content-start gap-2.5">
+      <div className="flex shrink-0 items-baseline justify-between gap-4">
+        <h2 className={`qp-title leading-none text-paper ${tv ? "text-5xl" : "text-3xl sm:text-5xl"}`}>
+          {title}
+        </h2>
+        <span className="rounded-full border-3 border-ink bg-paper px-4 py-1 font-display text-sm tracking-wider text-ink shadow-[3px_3px_0_0_#0e172a] sm:text-base">
+          LEADERBOARD
+        </span>
+      </div>
+
+      <ol className={`mt-3 flex min-h-0 flex-1 flex-col justify-center ${gapClass}`}>
         {ranked.map((player, index) => {
           const origIdx = room.players.findIndex((p) => p.id === player.id);
           const palette = avatarPaletteFor(player.id, origIdx >= 0 ? origIdx : index);
-          const pct = Math.max(18, Math.round((player.score / maxScore) * 100));
+          const pct = Math.max(22, Math.round((player.score / maxScore) * 100));
+          const isLeader = index === 0;
+          const delta = player.roundDelta ?? 0;
+
           return (
             <li
               key={player.id}
-              className="qp-pop-in relative overflow-hidden rounded-2xl border-4 border-ink bg-paper/95 shadow-[5px_5px_0_0_#0e172a]"
-              style={{ animationDelay: `${index * 90}ms` }}
+              className={`qp-leader-bar qp-pop-in relative flex min-h-0 flex-1 items-center overflow-hidden rounded-2xl border-4 border-ink ${maxRowHeight}`}
+              style={{
+                animationDelay: `${index * 85}ms`,
+                backgroundColor: palette.body,
+                borderBottomWidth: "6px",
+              }}
             >
-              {/* Animated colored score bar */}
+              {/* Proportional bright highlight bar */}
               <div
-                className="absolute inset-y-0 left-0 opacity-25 transition-all duration-700"
-                style={{ width: `${pct}%`, backgroundColor: palette.body }}
+                className="pointer-events-none absolute inset-y-0 left-0 transition-all duration-700"
+                style={{
+                  width: `${pct}%`,
+                  background: "linear-gradient(90deg, rgba(255,255,255,0.24) 0%, rgba(255,255,255,0.08) 100%)",
+                }}
               />
+              {/* Bottom comic shade strip */}
               <div
-                className={`relative flex items-center justify-between gap-3 ${
-                  dense ? "px-4 py-2" : tv ? "px-6 py-3" : "px-4 py-2.5"
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <span className={`font-display text-ink ${dense ? "text-2xl" : tv ? "text-4xl" : "text-2xl"}`}>
-                    #{index + 1}
-                  </span>
-                  <QuipAvatar
-                    seed={player.id}
-                    index={origIdx >= 0 ? origIdx : index}
-                    size={dense ? 42 : tv ? 58 : 44}
-                    mood={index === 0 ? "winner" : "happy"}
-                  />
-                  <span className={`font-display text-ink ${dense ? "text-2xl" : tv ? "text-4xl" : "text-2xl"}`}>
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-2.5 opacity-55"
+                style={{ backgroundColor: palette.shade }}
+              />
+
+              <div className={`relative flex h-full w-full items-center justify-between gap-4 ${padClass}`}>
+                <div className="flex min-w-0 items-center gap-3 sm:gap-5">
+                  {/* Huge Rank Block */}
+                  <div
+                    className={`flex shrink-0 items-center justify-center gap-1.5 rounded-xl border-4 border-ink px-3.5 py-1.5 font-display leading-none shadow-[3px_3px_0_0_#0e172a] ${
+                      isLeader ? "bg-yellow text-ink" : "bg-ink text-paper"
+                    } ${rankTextClass}`}
+                  >
+                    {isLeader ? (
+                      <Crown
+                        className={`${tier === "compact" ? "size-5" : "size-7"} fill-ink stroke-ink`}
+                        aria-hidden
+                      />
+                    ) : null}
+                    <span>#{index + 1}</span>
+                  </div>
+
+                  {/* Expressive Avatar in crisp comic frame */}
+                  <div className="shrink-0 rounded-full border-4 border-ink bg-paper p-1 shadow-[3px_3px_0_0_#0e172a]">
+                    <QuipAvatar
+                      seed={player.id}
+                      index={origIdx >= 0 ? origIdx : index}
+                      size={avatarSize}
+                      mood={isLeader ? "winner" : "happy"}
+                    />
+                  </div>
+
+                  {/* Giant Bold Player Name */}
+                  <span
+                    className={`qp-title-sm truncate leading-none text-paper ${nameTextClass}`}
+                  >
                     {player.name}
                   </span>
-                  {index === 0 ? <Crown className="size-7 text-yellow fill-yellow stroke-ink" aria-hidden /> : null}
                 </div>
-                <span className={`font-display tabular-nums text-ink ${dense ? "text-2xl" : tv ? "text-4xl" : "text-2xl"}`}>
-                  {player.score}
-                </span>
+
+                {/* Right side: Round Delta + Giant Tabular Score Plate */}
+                <div className="flex shrink-0 items-center gap-3 sm:gap-4">
+                  {delta > 0 ? (
+                    <span
+                      className={`rounded-xl border-3 border-ink bg-yellow px-3 py-1 font-display tabular-nums leading-none text-ink shadow-[3px_3px_0_0_#0e172a] ${
+                        tier === "compact" ? "text-lg sm:text-xl" : tv ? "text-3xl" : "text-xl sm:text-2xl"
+                      }`}
+                    >
+                      +{delta}
+                    </span>
+                  ) : null}
+
+                  <div className="flex items-baseline gap-1.5 rounded-xl border-4 border-ink bg-ink px-4 py-1.5 shadow-[4px_4px_0_0_rgba(14,23,42,0.45)] sm:px-5">
+                    <span
+                      className={`font-display tabular-nums leading-none ${
+                        isLeader ? "text-yellow" : "text-paper"
+                      } ${scoreTextClass}`}
+                    >
+                      {player.score.toLocaleString()}
+                    </span>
+                    <span className="font-display text-xs tracking-widest text-paper/75 sm:text-sm">
+                      PTS
+                    </span>
+                  </div>
+                </div>
               </div>
             </li>
           );
