@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { Check, Send, Trophy } from "lucide-react";
 import { ACCENT, TimerChip, Wordmark, endsAtOf, useServerNow } from "@/components/game/chrome";
 import { usePhaseChime } from "@/components/game/use-chime";
 import { useRoom } from "@/components/game/use-room";
+import { QuipAvatar } from "@/lib/game/avatars";
 import { ANSWER_MAX, cleanName } from "@/lib/game/content";
+import { playUiClick, primeAudio } from "@/lib/game/sfx";
 import { nameKey, newToken, playerKey } from "@/lib/game/session";
 import type { PublicRoom, YouView } from "@/lib/game/types";
 
@@ -44,6 +47,8 @@ export function PhoneScreen({ code }: { code: string }) {
         error={joinError}
         joining={joining}
         onJoin={async () => {
+          primeAudio();
+          playUiClick();
           const cleaned = cleanName(name);
           if (!cleaned) {
             setJoinError("Use letters or numbers, up to 14 characters.");
@@ -90,8 +95,10 @@ export function PhoneScreen({ code }: { code: string }) {
 
 function Shell({ children }: { children: string }) {
   return (
-    <main className="grid min-h-dvh place-items-center bg-paper px-6 text-center text-ink">
-      <p className="font-display text-3xl">{children}</p>
+    <main className="qp-studio qp-studio-blue grid min-h-dvh place-items-center px-6 text-center">
+      <div className="qp-card rounded-3xl px-7 py-6">
+        <p className="font-display text-3xl text-ink">{children}</p>
+      </div>
     </main>
   );
 }
@@ -112,44 +119,59 @@ function JoinForm({
   onJoin: () => void;
 }) {
   return (
-    <main className="safe-top safe-bottom mx-auto flex min-h-dvh w-full max-w-md flex-col bg-paper px-4 py-6 text-ink">
-      <Wordmark ink={false} />
-      <p className="mt-6 font-display text-5xl leading-none text-ink">
-        JUST <span className="text-yellow">SAY IT</span>
-      </p>
-      <p className="mt-3 text-lg font-bold text-ink/70">Room {code}</p>
-      <form
-        className="mt-6 flex flex-1 flex-col"
-        onSubmit={(event) => {
-          event.preventDefault();
-          onJoin();
-        }}
-      >
-        <label className="text-sm font-bold text-ink/60" htmlFor="player-name">
-          Your name
-        </label>
-        <input
-          id="player-name"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          autoComplete="nickname"
-          autoCapitalize="words"
-          maxLength={14}
-          placeholder="Name"
-          className="mt-2 h-14 rounded-2xl bg-ink/5 px-4 text-lg font-bold text-ink outline-none focus:ring-2 focus:ring-ink"
-        />
-        {error ? <p className="mt-3 font-bold text-purple">{error}</p> : null}
-        <button
-          type="submit"
-          disabled={joining}
-          className="mt-auto h-14 rounded-2xl bg-yellow font-display text-2xl text-on-yellow press disabled:opacity-50"
-        >
-          {joining ? "Joining…" : "I'm in"}
-        </button>
-      </form>
-      <Link to="/" className="mt-4 text-center text-sm font-bold text-ink/60">
-        Wrong room
-      </Link>
+    <main className="qp-studio qp-studio-blue safe-top safe-bottom min-h-dvh px-4 py-6">
+      <div className="mx-auto flex min-h-[calc(100dvh-3rem)] w-full max-w-md flex-col">
+        <div className="flex items-center justify-between">
+          <Wordmark />
+          <span className="rounded-xl bg-yellow px-3 py-1 font-display text-lg tracking-widest text-ink qp-pill">
+            {code}
+          </span>
+        </div>
+
+        <div className="qp-card mt-6 flex flex-1 flex-col rounded-3xl p-5">
+          <div className="flex items-center gap-3">
+            <QuipAvatar seed={name.trim() || code} size={64} mood="happy" className="qp-avatar-bob" />
+            <div>
+              <p className="text-xs font-bold tracking-widest text-electric">JOINING ROOM {code}</p>
+              <h1 className="font-display text-3xl leading-none text-ink">Who's playing?</h1>
+            </div>
+          </div>
+
+          <form
+            className="mt-5 flex flex-1 flex-col"
+            onSubmit={(event) => {
+              event.preventDefault();
+              onJoin();
+            }}
+          >
+            <label className="text-sm font-bold text-ink/70" htmlFor="player-name">
+              Your stage name
+            </label>
+            <input
+              id="player-name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              autoComplete="nickname"
+              autoCapitalize="words"
+              maxLength={14}
+              placeholder="e.g. Jake"
+              className="mt-2 h-14 rounded-2xl border-3 border-ink bg-ink/5 px-4 text-xl font-bold text-ink outline-none focus:bg-yellow/15"
+            />
+            {error ? <p className="mt-3 font-bold text-coral">{error}</p> : null}
+            <button
+              type="submit"
+              disabled={joining}
+              className="qp-btn mt-auto h-14 rounded-2xl bg-yellow font-display text-2xl text-ink disabled:opacity-50"
+            >
+              {joining ? "Joining…" : "I'm in!"}
+            </button>
+          </form>
+        </div>
+
+        <Link to="/" className="mt-4 text-center text-sm font-bold text-paper/85 underline underline-offset-4">
+          Wrong room? Back home
+        </Link>
+      </div>
     </main>
   );
 }
@@ -179,28 +201,43 @@ function Controller({
     return ends == null ? null : Math.max(0, ends - now);
   })();
   usePhaseChime(room.phase.name);
-  const full =
-    room.phase.name === "intro" ||
-    room.phase.name === "vote" ||
-    room.phase.name === "reveal" ||
-    room.phase.name === "score" ||
-    room.phase.name === "round3";
-  const shell = full ? ACCENT[room.accent] : "bg-paper text-ink";
+
+  const meIndex = room.players.findIndex((p) => p.id === you.playerId);
+  const me = meIndex >= 0 ? room.players[meIndex] : null;
+  const studioClass =
+    room.phase.name === "lobby" || room.phase.name === "final"
+      ? "qp-studio qp-studio-blue"
+      : ACCENT[room.accent];
 
   return (
-    <main className={`safe-top safe-bottom min-h-dvh ${shell}`}>
+    <main className={`safe-top safe-bottom min-h-dvh ${studioClass}`}>
       <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 py-4">
-        <header className="flex items-center justify-between gap-3">
-          {full ? <Wordmark /> : <p className="font-display text-xl text-ink">JUST SAY IT</p>}
+        <header className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {me ? (
+              <div className="flex items-center gap-1.5 rounded-full bg-paper py-1 pr-3 pl-1.5 text-ink qp-pill">
+                <QuipAvatar seed={me.id} index={meIndex} size={30} mood="happy" />
+                <span className="max-w-[7.5rem] truncate text-sm font-bold">{me.name}</span>
+              </div>
+            ) : (
+              <Wordmark />
+            )}
+          </div>
           <TimerChip ms={clock} />
         </header>
+
         <div className="mt-4 flex flex-1 flex-col">
-          {room.phase.name === "lobby" ? <Waiting room={room} /> : null}
+          {room.phase.name === "lobby" ? <Waiting room={room} myId={you.playerId} /> : null}
           {room.phase.name === "intro" && room.round ? (
             <div className="rise flex flex-1 flex-col justify-center">
-              <p className="font-display text-5xl leading-none">{room.round.title}</p>
-              <p className="mt-3 text-lg font-bold">{room.round.detail}</p>
-              <p className="mt-2 font-bold">Four prompts are about to hit this phone.</p>
+              <div className="qp-card rounded-3xl p-6 text-center">
+                <p className="text-xs font-bold tracking-widest text-electric">{room.round.kicker}</p>
+                <p className="mt-1 font-display text-5xl leading-none text-ink">{room.round.title}</p>
+                <p className="mt-3 text-lg font-bold text-ink/80">{room.round.detail}</p>
+                <p className="mt-3 rounded-2xl bg-yellow px-4 py-2 text-sm font-bold text-ink qp-pill">
+                  Four prompts are about to hit your phone!
+                </p>
+              </div>
             </div>
           ) : null}
           {room.phase.name === "writing" ? (
@@ -209,30 +246,51 @@ function Controller({
           {(room.phase.name === "vote" || room.phase.name === "reveal") && room.matchup ? (
             <VotePad code={code} token={token} room={room} you={you} run={run} />
           ) : null}
-          {room.phase.name === "score" ? <Rank room={room} you={you} title="Scores" /> : null}
+          {room.phase.name === "score" ? <Rank room={room} you={you} title="Scoreboard" /> : null}
           {room.phase.name === "round3" ? (
             <div className="rise flex flex-1 flex-col justify-center">
-              <p className="font-display text-5xl leading-none">Round 3 is done.</p>
-              <p className="mt-3 text-lg font-bold">Watch the big screen. The podium is next.</p>
+              <div className="qp-card rounded-3xl p-6 text-center">
+                <p className="font-display text-4xl leading-none text-ink">Round 3 is done!</p>
+                <p className="mt-3 text-lg font-bold text-ink/80">
+                  Eyes on the big screen — the podium is next!
+                </p>
+              </div>
             </div>
           ) : null}
-          {room.phase.name === "final" ? <Rank room={room} you={you} title="You finished" big /> : null}
+          {room.phase.name === "final" ? <Rank room={room} you={you} title="Final Results" big /> : null}
         </div>
-        {netError ? <p className="mt-3 font-bold">{netError}</p> : null}
+        {netError ? (
+          <p className="mt-3 rounded-2xl bg-coral px-3 py-2 text-center text-sm font-bold text-paper qp-pill">
+            {netError}
+          </p>
+        ) : null}
       </div>
     </main>
   );
 }
 
-function Waiting({ room }: { room: PublicRoom }) {
+function Waiting({ room, myId }: { room: PublicRoom; myId: string | null }) {
   return (
-    <div className="flex flex-1 flex-col">
-      <p className="font-display text-4xl leading-none text-ink">You're in.</p>
-      <p className="mt-2 font-bold text-ink/70">The host starts when the room is ready.</p>
-      <ul className="mt-4 grid gap-2">
-        {room.players.map((player) => (
-          <li key={player.id} className="rounded-2xl bg-yellow px-4 py-3 font-bold text-on-yellow">
-            {player.name}
+    <div className="rise flex flex-1 flex-col">
+      <div className="qp-card rounded-3xl p-5 text-center">
+        <p className="font-display text-4xl leading-none text-ink">You're in!</p>
+        <p className="mt-2 text-base font-bold text-ink/70">
+          Watch the TV. The host starts once everyone's here.
+        </p>
+      </div>
+      <ul className="mt-4 grid gap-2.5">
+        {room.players.map((player, index) => (
+          <li
+            key={player.id}
+            className={`flex items-center gap-3 rounded-2xl px-3.5 py-2.5 font-bold qp-pill ${
+              player.id === myId ? "bg-yellow text-ink" : "bg-paper text-ink"
+            }`}
+          >
+            <QuipAvatar seed={player.id} index={index} size={38} mood="happy" />
+            <span className="text-lg">{player.name}</span>
+            {player.id === myId ? (
+              <span className="ml-auto rounded-full bg-ink px-2.5 py-0.5 text-xs text-paper">YOU</span>
+            ) : null}
           </li>
         ))}
       </ul>
@@ -254,10 +312,12 @@ function Writer({
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+  const [locked, setLocked] = useState(false);
   const key = you.prompts.map((prompt) => prompt.matchupId).join("|");
 
   useEffect(() => {
     setDrafts(Object.fromEntries(you.prompts.map((prompt) => [prompt.matchupId, prompt.text])));
+    setLocked(false);
   }, [key]);
 
   useEffect(() => {
@@ -276,14 +336,16 @@ function Writer({
     return () => window.clearTimeout(handle);
   }, [drafts, key, code, token]);
 
-  const complete = you.prompts.every((prompt) => (drafts[prompt.matchupId] ?? "").trim().length > 0);
+  const filledCount = you.prompts.filter((p) => (drafts[p.matchupId] ?? "").trim().length > 0).length;
+  const complete = you.prompts.length > 0 && filledCount === you.prompts.length;
 
   return (
     <form
-      className="flex flex-1 flex-col gap-3"
+      className="flex flex-1 flex-col gap-3 pb-4"
       onSubmit={(event) => {
         event.preventDefault();
         if (!complete || sending) return;
+        playUiClick();
         setSending(true);
         setError("");
         void run({
@@ -297,36 +359,69 @@ function Writer({
         }).then((res) => {
           setSending(false);
           if (!res.ok) setError(res.message);
+          else setLocked(true);
         });
       }}
     >
-      <p className="font-display text-3xl leading-none text-ink">Four prompts. Just say it.</p>
-      {you.prompts.map((prompt, index) => (
-        <label key={prompt.matchupId} className="rounded-3xl bg-ink/5 p-4">
-          <span className="text-xs font-bold tracking-widest text-ink/50">PROMPT {index + 1}</span>
-          <span className="mt-1 block text-lg font-bold leading-snug text-ink">{prompt.prompt}</span>
-          <textarea
-            value={drafts[prompt.matchupId] ?? ""}
-            maxLength={ANSWER_MAX}
-            rows={2}
-            placeholder="Just say it"
-            onChange={(event) =>
-              setDrafts((current) => ({ ...current, [prompt.matchupId]: event.target.value }))
-            }
-            className="mt-3 w-full resize-none rounded-2xl bg-paper px-3 py-3 text-base font-bold text-ink outline-none focus:ring-2 focus:ring-ink"
-          />
-          <span className="mt-1 block text-right text-xs font-bold tabular-nums text-ink/50">
-            {(drafts[prompt.matchupId] ?? "").length}/{ANSWER_MAX}
-          </span>
-        </label>
-      ))}
-      {error ? <p className="font-bold text-purple">{error}</p> : null}
+      <div className="flex items-center justify-between">
+        <p className="qp-title-sm text-3xl leading-none text-paper">Write four!</p>
+        <span className="rounded-full bg-paper px-3 py-1 text-xs font-bold text-ink qp-pill">
+          {filledCount} / {you.prompts.length} DONE
+        </span>
+      </div>
+
+      {you.prompts.map((prompt, index) => {
+        const val = drafts[prompt.matchupId] ?? "";
+        const done = val.trim().length > 0;
+        return (
+          <label key={prompt.matchupId} className="qp-card block rounded-3xl p-4">
+            <div className="flex items-center justify-between">
+              <span className="rounded-full bg-electric px-2.5 py-0.5 text-xs font-bold tracking-wider text-paper">
+                PROMPT {index + 1}
+              </span>
+              {done ? (
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-green">
+                  <Check className="size-3.5" aria-hidden /> READY
+                </span>
+              ) : null}
+            </div>
+            <span className="mt-2 block text-lg font-bold leading-snug text-ink">{prompt.prompt}</span>
+            <textarea
+              value={val}
+              maxLength={ANSWER_MAX}
+              rows={2}
+              placeholder="Say something hilarious…"
+              onChange={(event) => {
+                setLocked(false);
+                setDrafts((current) => ({ ...current, [prompt.matchupId]: event.target.value }));
+              }}
+              className="mt-2.5 w-full resize-none rounded-2xl border-3 border-ink bg-ink/5 px-3 py-2.5 text-base font-bold text-ink outline-none focus:bg-yellow/15"
+            />
+            <span className="mt-1 block text-right text-xs font-bold tabular-nums text-ink/55">
+              {val.length}/{ANSWER_MAX}
+            </span>
+          </label>
+        );
+      })}
+
+      {error ? <p className="rounded-2xl bg-coral px-3 py-2 font-bold text-paper qp-pill">{error}</p> : null}
+
       <button
         type="submit"
         disabled={!complete || sending}
-        className="mt-auto h-14 rounded-2xl bg-yellow font-display text-2xl text-on-yellow press disabled:opacity-40"
+        className={`qp-btn mt-1 flex h-14 items-center justify-center gap-2 rounded-2xl font-display text-2xl disabled:opacity-45 ${
+          locked ? "bg-green text-ink" : "bg-yellow text-ink"
+        }`}
       >
-        {sending ? "Sending…" : "Send all four"}
+        {locked ? (
+          <>
+            <Check className="size-6" aria-hidden /> LOCKED IN!
+          </>
+        ) : (
+          <>
+            <Send className="size-5" aria-hidden /> {sending ? "Sending…" : "Send all four!"}
+          </>
+        )}
       </button>
     </form>
   );
@@ -350,6 +445,7 @@ function VotePad({
   if (!matchup) return null;
 
   async function pick(side: "a" | "b") {
+    playUiClick();
     setError("");
     const res = await run({ type: "vote", code, token, side });
     if (!res.ok) setError(res.message);
@@ -357,18 +453,28 @@ function VotePad({
 
   return (
     <div className="rise flex flex-1 flex-col">
-      <p className="text-lg font-bold">{matchup.prompt}</p>
-      {you.sittingOut ? <p className="mt-2 font-display text-3xl leading-none">You're in this one.</p> : null}
-      <div className="mt-4 grid gap-3">
+      <div className="qp-card rounded-3xl p-4">
+        <p className="text-xs font-bold tracking-widest text-electric">THE PROMPT</p>
+        <p className="mt-1 text-xl font-bold leading-snug text-ink">{matchup.prompt}</p>
+      </div>
+
+      {you.sittingOut ? (
+        <p className="qp-title-sm mt-4 text-center text-3xl text-paper">You're in this one!</p>
+      ) : null}
+
+      <div className="mt-4 grid gap-3.5">
         {(["a", "b"] as const).map((side) => {
           const text = side === "a" ? matchup.aText : matchup.bText;
           const picked = you.yourVote === side;
           const yours = you.yourSide === side;
           if (!you.canVote) {
             return (
-              <article key={side} className="rounded-3xl bg-paper p-4 text-ink">
-                <p className="text-xs font-bold tracking-widest">{side.toUpperCase()}{yours ? " · YOURS" : ""}</p>
-                <p className="mt-1 text-xl font-bold">{text}</p>
+              <article key={side} className="qp-card rounded-3xl p-4">
+                <span className="inline-block rounded-full bg-ink px-2.5 py-0.5 text-xs font-bold text-paper">
+                  {side.toUpperCase()}
+                  {yours ? " · YOURS" : ""}
+                </span>
+                <p className="mt-2 text-xl font-bold text-ink">{text}</p>
               </article>
             );
           }
@@ -377,25 +483,41 @@ function VotePad({
               key={side}
               type="button"
               onClick={() => void pick(side)}
-              className={`rounded-3xl p-4 text-left ${picked ? "bg-ink text-paper" : "bg-paper text-ink"} press`}
+              className={`qp-btn rounded-3xl p-4 text-left ${
+                picked ? "bg-yellow text-ink" : "bg-paper text-ink"
+              }`}
             >
-              <span className="text-xs font-bold tracking-widest">
-                {side.toUpperCase()}
-                {yours ? " · YOURS" : ""}
-                {picked ? " · LOCKED" : ""}
-              </span>
-              <span className="mt-1 block text-xl font-bold">{text}</span>
+              <div className="flex items-center justify-between">
+                <span className="rounded-full bg-ink px-2.5 py-0.5 text-xs font-bold text-paper">
+                  ANSWER {side.toUpperCase()}
+                </span>
+                {picked ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-green px-2.5 py-0.5 text-xs font-bold text-ink">
+                    <Check className="size-3.5" aria-hidden /> VOTED!
+                  </span>
+                ) : null}
+              </div>
+              <span className="mt-2 block text-2xl font-bold leading-snug">{text}</span>
             </button>
           );
         })}
       </div>
-      {you.sittingOut ? <p className="mt-3 font-bold">No vote. Eyes on the big screen.</p> : null}
-      {room.phase.name === "reveal" ? (
-        <p className="mt-3 font-display text-2xl">
-          {matchup.unanimous ? "JUST SAY IT. Doubled." : matchup.tie ? "Split." : "Votes are in."}
+
+      {you.sittingOut ? (
+        <p className="mt-4 text-center text-base font-bold text-paper">
+          No vote this round — eyes on the big screen!
         </p>
       ) : null}
-      {error ? <p className="mt-2 font-bold">{error}</p> : null}
+
+      {room.phase.name === "reveal" ? (
+        <div className="mt-4 rounded-2xl bg-ink px-4 py-3 text-center text-paper qp-pill">
+          <p className="font-display text-2xl text-yellow">
+            {matchup.unanimous ? "JUST SAY IT! 2X POINTS!" : matchup.tie ? "IT'S A TIE!" : "VOTES ARE IN!"}
+          </p>
+        </div>
+      ) : null}
+
+      {error ? <p className="mt-2 font-bold text-coral">{error}</p> : null}
     </div>
   );
 }
@@ -406,23 +528,41 @@ function Rank({ room, you, title, big = false }: { room: PublicRoom; you: YouVie
   const me = mine >= 0 ? ranked[mine] : null;
   return (
     <div className="rise flex flex-1 flex-col">
-      <p className="font-display text-4xl leading-none">{title}</p>
-      {big && me ? <p className="mt-2 font-display text-7xl leading-none">#{mine + 1}</p> : null}
-      {me ? <p className="mt-1 text-xl font-bold tabular-nums">{me.score} points</p> : null}
-      <ol className="mt-4 grid gap-2">
-        {ranked.map((player, index) => (
-          <li
-            key={player.id}
-            className={`flex justify-between rounded-2xl px-3 py-2 font-bold ${
-              player.id === you.playerId ? "bg-ink text-paper" : "bg-paper/80 text-ink"
-            }`}
-          >
-            <span>
-              {index + 1} {player.name}
-            </span>
-            <span className="tabular-nums">{player.score}</span>
-          </li>
-        ))}
+      <div className="qp-card rounded-3xl p-5 text-center">
+        <p className="text-xs font-bold tracking-widest text-electric">{title.toUpperCase()}</p>
+        {big && me ? (
+          <div className="mt-2 flex items-center justify-center gap-2">
+            {mine === 0 ? <Trophy className="size-9 text-yellow" aria-hidden /> : null}
+            <p className="font-display text-6xl leading-none text-ink">#{mine + 1}</p>
+          </div>
+        ) : null}
+        {me ? <p className="mt-1 font-display text-2xl tabular-nums text-ink">{me.score} pts</p> : null}
+      </div>
+
+      <ol className="mt-4 grid gap-2.5">
+        {ranked.map((player, index) => {
+          const origIdx = room.players.findIndex((p) => p.id === player.id);
+          return (
+            <li
+              key={player.id}
+              className={`flex items-center justify-between rounded-2xl px-3.5 py-2.5 font-bold qp-pill ${
+                player.id === you.playerId ? "bg-yellow text-ink" : "bg-paper text-ink"
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <span className="font-display text-xl">#{index + 1}</span>
+                <QuipAvatar
+                  seed={player.id}
+                  index={origIdx >= 0 ? origIdx : index}
+                  size={34}
+                  mood={index === 0 ? "winner" : "happy"}
+                />
+                <span className="text-lg">{player.name}</span>
+              </span>
+              <span className="font-display text-xl tabular-nums">{player.score}</span>
+            </li>
+          );
+        })}
       </ol>
     </div>
   );

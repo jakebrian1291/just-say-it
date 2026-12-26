@@ -1,7 +1,10 @@
 import type { PublicMatchup, PublicPlayer, PublicRoom } from "./types.ts";
 
+export type HostPersona = "classic" | "bombastic";
+
 const VOICE_KEY = "just-say-it:host-voice";
-const RECENT_LIMIT = 8;
+const PERSONA_KEY = "just-say-it:host-persona";
+const RECENT_LIMIT = 10;
 
 const recentLines: string[] = [];
 
@@ -10,6 +13,7 @@ let resumeTimer: number | null = null;
 let cachedVoice: SpeechSynthesisVoice | null = null;
 let primed = false;
 let pendingScript: string[] | null = null;
+let currentListener: ((line: string | null) => void) | null = null;
 
 export function hostVoiceKey() {
   return VOICE_KEY;
@@ -26,6 +30,17 @@ export function persistHostVoiceOn(on: boolean) {
   else window.localStorage.setItem(VOICE_KEY, "0");
 }
 
+export function readHostPersona(): HostPersona {
+  if (typeof window === "undefined") return "classic";
+  return window.localStorage.getItem(PERSONA_KEY) === "bombastic" ? "bombastic" : "classic";
+}
+
+export function persistHostPersona(persona: HostPersona) {
+  if (typeof window === "undefined") return;
+  if (persona === "classic") window.localStorage.removeItem(PERSONA_KEY);
+  else window.localStorage.setItem(PERSONA_KEY, persona);
+}
+
 function synth(): SpeechSynthesis | null {
   if (typeof window === "undefined") return null;
   return window.speechSynthesis ?? null;
@@ -39,10 +54,16 @@ function scoreVoice(voice: SpeechSynthesisVoice) {
   if (lang === "en-us" || lang.startsWith("en-us")) score += 8;
   if (voice.localService) score += 2;
   if (voice.default) score += 1;
-  if (/(daniel|david|alex|fred|mark|aaron|tom|google us english|microsoft david|microsoft mark|microsoft guy)/.test(name)) {
-    score += 6;
+  if (
+    /(daniel|alex|aaron|samantha|tom|david|mark|fred|google us english|microsoft guy|microsoft aria|microsoft david|microsoft mark|natural|enhanced)/.test(
+      name,
+    )
+  ) {
+    score += 7;
   }
-  if (/(compact|whisper|novelty|bad news|bells|cellos|zarvox|trinoids)/.test(name)) score -= 20;
+  if (/(compact|whisper|novelty|bad news|bells|cellos|zarvox|trinoids|boing|bubbles)/.test(name)) {
+    score -= 25;
+  }
   return score;
 }
 
@@ -69,273 +90,399 @@ export function cancelHostVoice() {
   generation += 1;
   pendingScript = null;
   clearResumeTimer();
+  currentListener?.(null);
   const api = synth();
   if (!api) return;
   try {
     api.cancel();
   } catch {
-    // Some browsers throw if speech was never started.
+    // Ignore browser speech errors
   }
-}
-
-function speakNow(script: string[], token: number) {
-  const api = synth();
-  if (!api || token !== generation) return;
-  refreshVoice();
-  clearResumeTimer();
-  resumeTimer = window.setInterval(() => {
-    if (token !== generation) return;
-    if (api.speaking) api.resume();
-  }, 7000);
-
-  const speakAt = (index: number) => {
-    if (token !== generation) return;
-    const text = script[index];
-    if (!text) {
-      clearResumeTimer();
-      return;
-    }
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "en-US";
-    utterance.rate = 1.12;
-    utterance.pitch = 0.92;
-    utterance.volume = 1;
-    if (cachedVoice) {
-      try {
-        utterance.voice = cachedVoice;
-      } catch {
-        // Keep the browser default if this voice cannot be attached.
-      }
-    }
-    utterance.onend = () => speakAt(index + 1);
-    utterance.onerror = () => {
-      if (token === generation) clearResumeTimer();
-    };
-    api.speak(utterance);
-  };
-
-  speakAt(0);
 }
 
 export function primeHostVoice() {
-  const api = synth();
-  if (!api) return;
-  const first = !primed;
   primed = true;
   refreshVoice();
-  if (first && typeof api.addEventListener === "function") {
-    api.addEventListener("voiceschanged", refreshVoice);
-  }
-}
-
-export function speakHost(script: string[], enabled: boolean) {
-  cancelHostVoice();
-  if (!enabled || script.length === 0) return;
   const api = synth();
-  if (!api) return;
+  if (api && typeof api.addEventListener === "function") {
+    api.addEventListener("voiceschanged", refreshVoice, { once: true });
+  }
+  if (pendingScript && pendingScript.length > 0) {
+    const queued = pendingScript;
+    pendingScript = null;
+    speakHost(queued, true, currentListener ?? undefined);
+  }
+}
+
+export function speakHost(
+  lines: string[],
+  enabled: boolean,
+  onLine?: (line: string | null) => void,
+  persona: HostPersona = readHostPersona(),
+) {
+  currentListener = onLine ?? null;
+  cancelHostVoice();
+  const clean = lines.map((line) => line.trim()).filter(Boolean);
+  if (clean.length === 0) return;
+
+  // Always show the first quip on the subtitle banner even if audio is muted
+  if (!enabled) {
+    onLine?.(clean[0] ?? null);
+    return;
+  }
+
+  const api = synth();
+  if (!api || typeof SpeechSynthesisUtterance === "undefined") {
+    onLine?.(clean[0] ?? null);
+    return;
+  }
+
   if (!primed) {
-    pendingScript = script;
+    pendingScript = clean;
+    onLine?.(clean[0] ?? null);
     return;
   }
-  const token = generation;
-  const voices = api.getVoices();
-  if (voices.length === 0) {
-    const onVoices = () => {
-      api.removeEventListener("voiceschanged", onVoices);
-      if (token !== generation) return;
-      speakNow(script, token);
+
+  refreshVoice();
+  const myGen = generation;
+  let idx = 0;
+
+  // Chrome speech synthesis pause workaround
+  if (typeof window !== "undefined") {
+    resumeTimer = window.setInterval(() => {
+      if (myGen !== generation) {
+        clearResumeTimer();
+        return;
+      }
+      try {
+        if (api.paused) api.resume();
+      } catch {
+        // Ignore
+      }
+    }, 3000);
+  }
+
+  const next = () => {
+    if (myGen !== generation) return;
+    if (idx >= clean.length) {
+      clearResumeTimer();
+      onLine?.(null);
+      return;
+    }
+    const text = clean[idx]!;
+    idx += 1;
+    onLine?.(text);
+
+    const utter = new SpeechSynthesisUtterance(text);
+    if (cachedVoice) utter.voice = cachedVoice;
+    utter.lang = cachedVoice?.lang || "en-US";
+    utter.rate = persona === "bombastic" ? 1.0 : 1.05;
+    utter.pitch = persona === "bombastic" ? 0.92 : 1.0;
+    utter.volume = 1;
+    utter.onend = () => {
+      if (myGen !== generation) return;
+      if (typeof window !== "undefined") {
+        window.setTimeout(next, 240);
+      } else {
+        next();
+      }
     };
-    api.addEventListener("voiceschanged", onVoices);
-    window.setTimeout(() => {
-      api.removeEventListener("voiceschanged", onVoices);
-      if (token !== generation) return;
-      speakNow(script, token);
-    }, 250);
-    return;
-  }
-  window.setTimeout(() => speakNow(script, token), 30);
+    utter.onerror = () => {
+      if (myGen !== generation) return;
+      clearResumeTimer();
+      onLine?.(null);
+    };
+    try {
+      api.speak(utter);
+    } catch {
+      clearResumeTimer();
+      onLine?.(null);
+    }
+  };
+
+  next();
 }
 
-function hashSeed(seed: string) {
-  let hash = 2166136261;
-  for (let i = 0; i < seed.length; i += 1) {
-    hash ^= seed.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
+function hashKey(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
   }
-  return hash >>> 0;
+  return Math.abs(h);
 }
 
-function pickLine(pool: string[], seed: string) {
-  if (pool.length === 0) return "";
-  const start = hashSeed(seed) % pool.length;
-  for (let offset = 0; offset < pool.length; offset += 1) {
-    const line = pool[(start + offset) % pool.length];
-    if (line && !recentLines.includes(line)) {
-      recentLines.push(line);
+function pick<T>(key: string, items: readonly T[]): T {
+  const start = hashKey(key) % items.length;
+  for (let offset = 0; offset < items.length; offset += 1) {
+    const candidate = items[(start + offset) % items.length]!;
+    const text = String(candidate);
+    if (!recentLines.includes(text)) {
+      recentLines.push(text);
       if (recentLines.length > RECENT_LIMIT) recentLines.shift();
-      return line;
+      return candidate;
     }
   }
-  const fallback = pool[start] ?? pool[0] ?? "";
-  recentLines.push(fallback);
-  if (recentLines.length > RECENT_LIMIT) recentLines.shift();
-  return fallback;
+  return items[start]!;
 }
 
-function spokenAnswer(text: string) {
-  const cleaned = text.replace(/\s+/g, " ").trim();
-  if (!cleaned || cleaned === "…") return "no answer, which is a choice";
-  return cleaned;
+function rankedPlayers(players: PublicPlayer[]) {
+  return [...players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
 }
 
-function leaderLine(players: PublicPlayer[]) {
-  const ranked = [...players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
-  const first = ranked[0];
-  if (!first) return "Nobody scored. The podium is filing a complaint.";
-  const tied = ranked.filter((player) => player.score === first.score);
-  if (tied.length > 1) {
-    const names = tied.map((player) => player.name).join(" and ");
-    return `${names} are tied at the top with ${first.score}! Nobody blink!`;
-  }
-  return `${first.name} leads with ${first.score}! The rest of you, start writing fan fiction about a comeback!`;
+function spokenAnswer(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed || trimmed === "…") return "absolute radio silence";
+  return trimmed;
 }
 
-function winnerLine(players: PublicPlayer[]) {
-  const ranked = [...players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
-  const first = ranked[0];
-  if (!first) return "The podium is empty. History will be confused.";
-  const tied = ranked.filter((player) => player.score === first.score);
-  if (tied.length > 1) {
-    const names = tied.map((player) => player.name).join(" and ");
-    return `We have a tie at the top! ${names} share the crown with ${first.score} points! Just Say It forever!`;
+export function hostJoinLine(name: string, persona: HostPersona = readHostPersona()): string {
+  if (persona === "bombastic") {
+    return pick(`join-b:${name}`, [
+      `${name} just walked in! Huge addition, folks. Tremendous!`,
+      `Look who showed up — ${name}! The crowd is going wild!`,
+      `${name} is in the building. Ratings just went through the roof!`,
+    ]);
   }
-  return `${first.name} wins Just Say It with ${first.score} points! Take a bow, you magnificent menace!`;
+  return pick(`join-c:${name}`, [
+    `Oh look, ${name} is here. Lower your expectations accordingly.`,
+    `${name} just joined. Somebody hide the good snacks.`,
+    `Welcome ${name}. Try to act like you've been to a party before.`,
+    `${name} is in! Finally, someone to blame when the jokes bomb.`,
+    `Hey ${name}! Grab a seat, warm up those thumbs.`,
+    `${name} has entered the arena. God help us all.`,
+  ]);
 }
 
-const INTRO_LINES: Record<number, string[]> = {
-  0: [
-    "Round one! Yellow! A hundred a vote! Warm up those brains, the room is already judging!",
-    "Yellow round! Four prompts each! A hundred points a vote! Just say it like you mean it!",
-    "Here comes yellow! A hundred a vote! First laughs set the tone, so make them loud!",
-  ],
-  1: [
-    "Green round! Every vote is worth two hundred! The nice answers can sit down!",
-    "Round two! Green! Two hundred a vote! Double the points, double the nerve!",
-    "Green means business! Two hundred a vote! Bring a sharper punchline!",
-  ],
-  2: [
-    "Purple round! Harder prompts, three hundred a vote! Weird, specific, and proud of it!",
-    "Round three! Purple! Three hundred a vote! Easy answers will not survive this room!",
-    "The hard round is here! Purple! Three hundred a vote! Imagination, or bust!",
-  ],
-};
-
-const WRITING_LINES = [
-  "Phones up! Four prompts! Just say it before the clock starts roasting you!",
-  "Writing time! Four answers! Make them strange, make them specific, make them sing!",
-  "The prompts are live! Four each! Do not freeze, the room can smell hesitation!",
-  "Go, go, go! Four prompts! A safe answer is just a slower way to lose!",
-];
-
-const VOTE_FRAMES = [
-  "Hold onto your seats! Here comes the prompt!",
-  "Quiet in the cheap seats! The next showdown is up!",
-  "Two answers enter! Only one gets the roar!",
-  "Listen close, living room! This one needs a verdict!",
-  "The room decides now! Hear both, then pick a side!",
-];
-
-const UNANIMOUS_LINES = [
-  "TOTAL LANDSLIDE! Everybody's saying it — Just Say It! Doubled points!",
-  "TOTAL LANDSLIDE! The whole room said Just Say It! Those points just doubled!",
-  "Unanimous! TOTAL LANDSLIDE! Just Say It, and the scoreboard felt that!",
-];
-
-const BIG_WIN_LINES = [
-  "That is a big win! The other answer barely got a postcard!",
-  "Blowout! One answer owned the room and the other answer needs a minute!",
-  "Huge! The votes came in like a marching band!",
-];
-
-const CLOSE_LINES = [
-  "Nail-biter! That was close enough to fog the scoreboard!",
-  "By a whisker! Somebody in this room just aged a year!",
-  "Too close! One vote decided the whole drama!",
-];
-
-const TIE_LINES = [
-  "Split decision! Both answers keep the votes! Nobody gets to gloat!",
-  "Tie! The room could not pick, so both answers walk away paid!",
-  "Dead heat! Shake hands, glare politely, and move on!",
-];
-
-const SCORE_FRAMES = [
-  "Scoreboard time! Let's see who the room actually loves!",
-  "Points are in! Try to look surprised!",
-  "The board has spoken! Some of you should sit down!",
-];
-
-export function hostBeatKey(room: PublicRoom) {
-  const phase = room.phase;
-  if (phase.name === "vote" || phase.name === "reveal") {
-    const prompt = room.matchup?.prompt ?? "";
-    return `${phase.name}:${phase.roundIndex}:${phase.matchupIndex}:${prompt}`;
+export function hostHurryLine(persona: HostPersona = readHostPersona()): string {
+  if (persona === "bombastic") {
+    return pick("hurry-b", [
+      "Fifteen seconds left! Wrap it up, folks, make it punchy!",
+      "Clock is ticking, people! Lock in those tremendous answers!",
+    ]);
   }
-  if (phase.name === "intro" || phase.name === "writing" || phase.name === "score") {
-    return `${phase.name}:${phase.roundIndex}`;
-  }
-  if (phase.name === "final") {
-    const winner = [...room.players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))[0];
-    return `final:${winner?.name ?? "none"}:${winner?.score ?? 0}`;
-  }
-  return phase.name;
+  return pick("hurry-c", [
+    "Fifteen seconds left! Stop overthinking it, nobody's handing out Pulitzers tonight.",
+    "Hurry it up, people! Fifteen seconds! Type something weird and pray.",
+    "Ten-ish seconds! If your thumb isn't moving, you're about to look real silly.",
+  ]);
 }
 
-export function hostScript(room: PublicRoom): string[] {
-  const phase = room.phase;
-  const seed = hostBeatKey(room);
-
-  if (phase.name === "intro") {
-    const pool = INTRO_LINES[phase.roundIndex] ?? INTRO_LINES[0] ?? [];
-    return [pickLine(pool, seed)];
+export function hostBeatKey(room: PublicRoom): string {
+  const p = room.phase;
+  switch (p.name) {
+    case "lobby":
+      return `lobby:${room.code}`;
+    case "intro":
+    case "writing":
+    case "score":
+      return `${p.name}:${p.roundIndex}`;
+    case "vote":
+    case "reveal":
+      return `${p.name}:${p.roundIndex}:${p.matchupIndex}:${room.matchup?.prompt ?? ""}`;
+    case "round3":
+      return "round3";
+    case "final":
+      return `final:${room.players.map((pl) => `${pl.id}=${pl.score}`).join(",")}`;
   }
+}
 
-  if (phase.name === "writing") {
-    return [pickLine(WRITING_LINES, seed)];
-  }
+function classicReveal(room: PublicRoom, m: PublicMatchup): string[] {
+  const aName = m.aName ?? "Player A";
+  const bName = m.bName ?? "Player B";
+  const aWins = m.votesA > m.votesB;
+  const winner = aWins ? aName : bName;
+  const loser = aWins ? bName : aName;
+  const winPts = aWins ? (m.pointsA ?? 0) : (m.pointsB ?? 0);
+  const loseVotes = aWins ? m.votesB : m.votesA;
+  const diff = Math.abs(m.votesA - m.votesB);
+  const key = `rev-c:${room.code}:${m.prompt}:${m.votesA}-${m.votesB}`;
 
-  if (phase.name === "vote" && room.matchup) {
+  if (m.unanimous) {
     return [
-      pickLine(VOTE_FRAMES, seed),
-      `The prompt: ${room.matchup.prompt}`,
-      `Answer A: ${spokenAnswer(room.matchup.aText)}`,
-      `Answer B: ${spokenAnswer(room.matchup.bText)}`,
+      pick(key, [
+        `BOOM! JUST SAY IT! A total sweep for ${winner}, doubling up to ${winPts} points! ${loser}, maybe pretend your phone died.`,
+        `UNANIMOUS! JUST SAY IT! ${winner} takes every single vote and pockets ${winPts} points! Brutal stuff for ${loser}.`,
+        `OH! JUST SAY IT! ${winner} just swept the entire room for ${winPts} points! Somebody check on ${loser}.`,
+      ]),
     ];
   }
 
-  if (phase.name === "reveal" && room.matchup) {
-    return [revealLine(room.matchup, seed)];
+  if (m.tie) {
+    return [
+      pick(key, [
+        `It's a dead tie between ${aName} and ${bName}. Congratulations, you're equally funny. Or equally terrible.`,
+        `Split right down the middle! ${aName} and ${bName} both take the points and zero bragging rights.`,
+      ]),
+    ];
   }
 
-  if (phase.name === "score") {
-    return [pickLine(SCORE_FRAMES, seed), leaderLine(room.players)];
+  if (loseVotes === 0) {
+    return [
+      pick(key, [
+        `${winner} takes it with ${winPts} points! Meanwhile ${loser} got zero votes. Not even a pity click.`,
+        `Ouch. ${loser} walks away with a big fat zero while ${winner} cruises to ${winPts} points.`,
+      ]),
+    ];
   }
 
-  if (phase.name === "final") {
-    return [winnerLine(room.players)];
+  if (diff === 1) {
+    return [
+      pick(key, [
+        `Ooh, a nail-biter! ${winner} squeaks past ${loser} by a single vote for ${winPts} points.`,
+        `Close one! ${winner} edges out ${loser} by one vote. Somebody in this room owes somebody a drink.`,
+      ]),
+    ];
+  }
+
+  return [
+    pick(key, [
+      `${winner} takes the matchup over ${loser} for ${winPts} points. Nicely done.`,
+      `The people have spoken! ${winner} beats ${loser} and grabs ${winPts} points.`,
+      `${winner} gets the nod over ${loser}, banking ${winPts} points. Keep it rolling!`,
+    ]),
+  ];
+}
+
+function bombasticReveal(room: PublicRoom, m: PublicMatchup): string[] {
+  const aName = m.aName ?? "Player A";
+  const bName = m.bName ?? "Player B";
+  const aWins = m.votesA > m.votesB;
+  const winner = aWins ? aName : bName;
+  const winPts = aWins ? (m.pointsA ?? 0) : (m.pointsB ?? 0);
+
+  if (m.unanimous) {
+    return [
+      `LANDSLIDE! A total Just Say It sweep for ${winner}! Doubled to ${winPts} points — nobody has ever seen numbers like this!`,
+    ];
+  }
+  if (m.tie) {
+    return [`A dead tie between ${aName} and ${bName}! Unbelievable, folks, truly historic!`];
+  }
+  return [`${winner} wins big with ${winPts} points! Huge victory, tremendous!`];
+}
+
+export function hostScript(room: PublicRoom, persona: HostPersona = readHostPersona()): string[] {
+  const p = room.phase;
+  const key = `${persona}:${hostBeatKey(room)}`;
+
+  if (p.name === "lobby") {
+    if (persona === "bombastic") {
+      return [
+        `Welcome to Just Say It! Room code ${room.code.split("").join(" ")}. Scan the QR, grab your phones, it's going to be HUGE!`,
+      ];
+    }
+    return [
+      pick(key, [
+        `Welcome to Just Say It! I'm your host. Grab your phones, scan that QR code, or punch in ${room.code.split("").join(" ")}.`,
+        `Hey everybody, welcome to Just Say It! Room code ${room.code.split("").join(" ")}. Get in here before I start judging your outfits.`,
+      ]),
+    ];
+  }
+
+  if (p.name === "intro") {
+    const idx = p.roundIndex;
+    if (persona === "bombastic") {
+      const pts = room.round?.pointsPerVote ?? 100;
+      return [`${room.round?.title ?? `Round ${idx + 1}`}! ${pts} points a vote — massive points, folks! Get ready!`];
+    }
+    if (idx === 0) {
+      return [
+        pick(key, [
+          "Round One! Yellow! You're each getting four prompts on your phone. Hundred points a vote, double if you sweep the room. Let's see what you've got.",
+          "Alright, Round One! Four prompts each, one hundred points per vote. Be funny, be weird, just don't be boring.",
+        ]),
+      ];
+    }
+    if (idx === 1) {
+      return [
+        pick(key, [
+          "Round Two! Green! Points are doubled to two hundred a vote. If you bombed Round One, here's your redemption arc.",
+          "Welcome to Round Two! Two hundred points per vote, four fresh prompts. Time to actually try, people.",
+        ]),
+      ];
+    }
+    return [
+      pick(key, [
+        "Round Three! Purple! Three hundred points per vote and the prompts just got weirder. Leave it all on the field.",
+        "It's Round Three! Three hundred points a pop and extra-spicy creative prompts. Everything is still up for grabs!",
+      ]),
+    ];
+  }
+
+  if (p.name === "writing") {
+    if (persona === "bombastic") {
+      return ["Check your phones! Four prompts each — write the best answers anybody has ever seen!"];
+    }
+    return [
+      pick(key, [
+        "Look at your phones! Four prompts waiting for you. Say whatever makes the room laugh.",
+        "Thumbs up, people! Answer all four prompts on your phone. No pressure, everyone's just silently judging you.",
+        "Four prompts on your device. Give us comedy gold, or at least something slightly unhinged.",
+      ]),
+    ];
+  }
+
+  if (p.name === "vote" && room.matchup) {
+    const m = room.matchup;
+    const voteCue =
+      persona === "bombastic"
+        ? "Vote on your phones right now, folks!"
+        : pick(`vc:${key}`, [
+            "Vote now on your phones, people.",
+            "Pick your favorite on your device!",
+            "Cast your votes! No bribery allowed.",
+            "Vote now! Reward comedy, punish mediocrity.",
+          ]);
+    return [m.prompt, `Answer A: ${spokenAnswer(m.aText)}`, `Or Answer B: ${spokenAnswer(m.bText)}`, voteCue];
+  }
+
+  if (p.name === "reveal" && room.matchup) {
+    return persona === "bombastic" ? bombasticReveal(room, room.matchup) : classicReveal(room, room.matchup);
+  }
+
+  if (p.name === "score") {
+    const ranked = rankedPlayers(room.players);
+    const leader = ranked[0];
+    const last = ranked[ranked.length - 1];
+    if (!leader) return ["Let's check those scores!"];
+    if (persona === "bombastic") {
+      return [`Look at the scoreboard! ${leader.name} is leading with ${leader.score} points — totally dominating!`];
+    }
+    if (last && last.id !== leader.id && ranked.length >= 2) {
+      return [
+        pick(key, [
+          `Scoreboard check! ${leader.name} is out in front with ${leader.score} points. And ${last.name}, hey, at least you're participating.`,
+          `${leader.name} sits on top with ${leader.score} points! Meanwhile ${last.name} is bringing up the rear at ${last.score}. Plenty of time for a miracle!`,
+          `Look at ${leader.name} flexing in first place with ${leader.score} points. ${last.name}, maybe start bribing the voters.`,
+        ]),
+      ];
+    }
+    return [`${leader.name} is in the lead with ${leader.score} points!`];
+  }
+
+  if (p.name === "round3") {
+    return persona === "bombastic"
+      ? ["Round three is in the books! Get ready for the greatest podium in history!"]
+      : ["That wraps up Round Three! Drumroll please, let's see who actually won this thing."];
+  }
+
+  if (p.name === "final") {
+    const ranked = rankedPlayers(room.players);
+    const winner = ranked[0];
+    if (!winner) return ["That's the game! Thanks for playing Just Say It!"];
+    if (persona === "bombastic") {
+      return [
+        `${winner.name} wins Just Say It with ${winner.score} points! A historic victory, folks! Truly tremendous!`,
+      ];
+    }
+    return [
+      pick(key, [
+        `${winner.name} wins Just Say It with ${winner.score} points! Everybody else, better luck next game night.`,
+        `Crown ${winner.name} the champion of Just Say It with ${winner.score} points! Great game, everybody — same time next week?`,
+      ]),
+    ];
   }
 
   return [];
-}
-
-function revealLine(matchup: PublicMatchup, seed: string) {
-  if (matchup.unanimous) return pickLine(UNANIMOUS_LINES, seed);
-  if (matchup.tie) return pickLine(TIE_LINES, seed);
-  const gap = Math.abs(matchup.votesA - matchup.votesB);
-  if (gap <= 1) return pickLine(CLOSE_LINES, seed);
-  return pickLine(BIG_WIN_LINES, seed);
-}
-
-export function resetHostLinesForTest() {
-  recentLines.length = 0;
 }

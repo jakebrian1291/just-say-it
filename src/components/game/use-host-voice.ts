@@ -2,27 +2,49 @@ import { useEffect, useRef, useState } from "react";
 import {
   cancelHostVoice,
   hostBeatKey,
+  hostHurryLine,
+  hostJoinLine,
   hostScript,
+  persistHostPersona,
   persistHostVoiceOn,
   primeHostVoice,
+  readHostPersona,
   readHostVoiceOn,
   speakHost,
+  type HostPersona,
 } from "@/lib/game/host-voice";
 import type { PublicRoom } from "@/lib/game/types";
 
-export function useHostVoice(room: PublicRoom | null) {
+export function useHostVoice(room: PublicRoom | null, clockMs: number | null = null) {
   const [voiceOn, setVoiceOn] = useState(() => readHostVoiceOn());
+  const [persona, setPersona] = useState<HostPersona>(() => readHostPersona());
+  const [currentLine, setCurrentLine] = useState<string | null>(null);
+  const [speaking, setSpeaking] = useState(false);
+
   const roomRef = useRef(room);
   const voiceRef = useRef(voiceOn);
+  const personaRef = useRef(persona);
+  const seenPlayerIds = useRef<Set<string>>(new Set());
+  const hurrySpokenForRound = useRef<number>(-1);
+
   roomRef.current = room;
   voiceRef.current = voiceOn;
+  personaRef.current = persona;
+
+  const onLineUpdate = (line: string | null) => {
+    setSpeaking(line != null && voiceRef.current);
+    if (line != null) setCurrentLine(line);
+  };
 
   useEffect(() => {
     setVoiceOn(readHostVoiceOn());
+    setPersona(readHostPersona());
     const prime = () => {
       primeHostVoice();
       const current = roomRef.current;
-      if (current && voiceRef.current) speakHost(hostScript(current), true);
+      if (current && voiceRef.current) {
+        speakHost(hostScript(current, personaRef.current), true, onLineUpdate, personaRef.current);
+      }
     };
     window.addEventListener("pointerdown", prime, { once: true });
     window.addEventListener("keydown", prime, { once: true });
@@ -39,11 +61,45 @@ export function useHostVoice(room: PublicRoom | null) {
     const current = roomRef.current;
     if (!current || !beat) {
       cancelHostVoice();
+      setCurrentLine(null);
+      setSpeaking(false);
       return;
     }
-    speakHost(hostScript(current), voiceRef.current);
+    const script = hostScript(current, personaRef.current);
+    speakHost(script, voiceRef.current, onLineUpdate, personaRef.current);
     return () => cancelHostVoice();
-  }, [beat]);
+  }, [beat, persona]);
+
+  // Welcome new players by name in the lobby!
+  useEffect(() => {
+    if (!room) return;
+    if (room.phase.name !== "lobby") {
+      seenPlayerIds.current = new Set(room.players.map((p) => p.id));
+      return;
+    }
+    if (seenPlayerIds.current.size === 0) {
+      seenPlayerIds.current = new Set(room.players.map((p) => p.id));
+      return;
+    }
+    const newcomers = room.players.filter((p) => !seenPlayerIds.current.has(p.id));
+    seenPlayerIds.current = new Set(room.players.map((p) => p.id));
+    if (newcomers.length > 0) {
+      const latest = newcomers[newcomers.length - 1]!;
+      const line = hostJoinLine(latest.name, personaRef.current);
+      speakHost([line], voiceRef.current, onLineUpdate, personaRef.current);
+    }
+  }, [room?.players.map((p) => p.id).join(","), room?.phase.name]);
+
+  // 15-second hurry-up nudge during Writing phase!
+  useEffect(() => {
+    if (!room || room.phase.name !== "writing" || clockMs == null) return;
+    const roundIdx = room.phase.roundIndex;
+    if (clockMs <= 15_000 && clockMs > 4_000 && hurrySpokenForRound.current !== roundIdx) {
+      hurrySpokenForRound.current = roundIdx;
+      const line = hostHurryLine(personaRef.current);
+      speakHost([line], voiceRef.current, onLineUpdate, personaRef.current);
+    }
+  }, [room?.phase.name, room?.phase.name === "writing" ? room.phase.roundIndex : -1, clockMs != null ? Math.floor(clockMs / 1000) : -1]);
 
   function setMuted(muted: boolean) {
     const on = !muted;
@@ -52,16 +108,31 @@ export function useHostVoice(room: PublicRoom | null) {
     voiceRef.current = on;
     if (!on) {
       cancelHostVoice();
+      setSpeaking(false);
       return;
     }
     primeHostVoice();
     const current = roomRef.current;
-    if (current) speakHost(hostScript(current), true);
+    if (current) {
+      speakHost(hostScript(current, personaRef.current), true, onLineUpdate, personaRef.current);
+    }
   }
 
   function toggleVoice() {
     setMuted(voiceRef.current);
   }
 
-  return { voiceOn, toggleVoice };
+  function togglePersona() {
+    const next: HostPersona = personaRef.current === "classic" ? "bombastic" : "classic";
+    persistHostPersona(next);
+    setPersona(next);
+    personaRef.current = next;
+    primeHostVoice();
+    const current = roomRef.current;
+    if (current) {
+      speakHost(hostScript(current, next), voiceRef.current, onLineUpdate, next);
+    }
+  }
+
+  return { voiceOn, toggleVoice, persona, togglePersona, currentLine, speaking };
 }

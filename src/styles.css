@@ -25,16 +25,18 @@
 }
 
 @theme {
-  --color-ink: #16140f;
-  --color-paper: #f7f3ea;
-  --color-yellow: #ffd60a;
-  --color-green: #1fa85a;
-  --color-purple: #6842e8;
-  --color-on-yellow: #16140f;
-  --color-on-green: #062214;
-  --color-on-purple: #f7f3ea;
-  --font-display: "Archivo Black", "Arial Black", Impact, sans-serif;
-  --font-sans: Figtree, "Avenir Next", "Trebuchet MS", sans-serif;
+  --color-ink: #0e172a;
+  --color-paper: #fffdf7;
+  --color-yellow: #ffd000;
+  --color-green: #18b85c;
+  --color-purple: #7c3aed;
+  --color-electric: #1e56d9;
+  --color-coral: #ff476f;
+  --color-on-yellow: #0e172a;
+  --color-on-green: #052212;
+  --color-on-purple: #fffdf7;
+  --font-display: "Lilita One", "Archivo Black", "Arial Black", Impact, sans-serif;
+  --font-sans: "Fredoka", Figtree, "Avenir Next", "Trebuchet MS", sans-serif;
 }
 
 @layer base {
@@ -45,8 +47,8 @@
 
   body {
     font-family: var(--font-sans);
-    font-weight: 500;
-    background: var(--color-ink);
+    font-weight: 600;
+    background: #102b7a;
     color: var(--color-paper);
   }
 
@@ -84,64 +86,131 @@
   padding-top: max(0.75rem, env(safe-area-inset-top));
 }
 
-.stage-grid {
-  background-image: radial-gradient(circle, currentColor 1px, transparent 1px);
-  background-size: 18px 18px;
+/* ===== QUIPLASH 2 STUDIO BACKDROPS ===== */
+.qp-studio {
+  position: relative;
+  overflow-x: hidden;
+  isolation: isolate;
 }
 
-html.tv-mode,
-html.tv-mode body {
-  height: 100dvh;
-  overflow: hidden;
+.qp-studio::before {
+  content: "";
+  position: fixed;
+  inset: -45%;
+  z-index: -2;
+  pointer-events: none;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 255, 255, 0.085) 0deg 10deg,
+    transparent 10deg 20deg
+  );
+  animation: qp-spin 64s linear infinite;
 }
 
-.tv-overscan {
-  padding: max(3.4vh, 28px) max(3.8vw, 40px);
+.qp-studio::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(14, 23, 42, 0.14) 1.5px, transparent 1.5px);
+  background-size: 16px 16px;
 }
 
-.tv-stage {
-  height: 100dvh;
-  overflow: hidden;
+.qp-studio-blue {
+  background: radial-gradient(circle at 50% 35%, #2b72ff 0%, #1745c2 55%, #0c2266 100%);
+  color: #fffdf7;
 }
 
-.tv-stage .press,
-.tv-stage .press-yellow {
-  box-shadow: 6px 6px 0 0 var(--color-ink);
+.qp-studio-yellow {
+  background: radial-gradient(circle at 50% 35%, #ffe44d 0%, #ffc800 58%, #e59d00 100%);
+  color: #0e172a;
 }
 
-.tv-stage .press-yellow {
-  box-shadow: 6px 6px 0 0 var(--color-yellow);
+.qp-studio-green {
+  background: radial-gradient(circle at 50% 35%, #34dc7c 0%, #16b259 58%, #0a7a3b 100%);
+  color: #052212;
 }
 
-.tv-code {
-  height: clamp(5.5rem, 14vh, 10rem);
-  font-size: clamp(3rem, 8.2vh, 6rem);
+.qp-studio-purple {
+  background: radial-gradient(circle at 50% 35%, #9b5cff 0%, #7335e8 58%, #46179e 100%);
+  color: #fffdf7;
 }
 
-.tv-prompt {
-  font-size: clamp(2.1rem, 5.4vh, 4.5rem);
+/* ===== QUIPLASH 2 COMIC CARDS, BUTTONS & TYPOGRAPHY ===== */
+.qp-title {
+  font-family: var(--font-display);
+  letter-spacing: 0.015em;
+  text-shadow:
+    -3px -3px 0 #0e172a,
+    3px -3px 0 #0e172a,
+    -3px 3px 0 #0e172a,
+    3px 3px 0 #0e172a,
+    0 6px 0 #0e172a;
 }
 
-.tv-answer {
-  font-size: clamp(1.7rem, 4.4vh, 3.75rem);
+.qp-title-sm {
+  font-family: var(--font-display);
+  letter-spacing: 0.015em;
+  text-shadow:
+    -2px -2px 0 #0e172a,
+    2px -2px 0 #0e172a,
+    -2px 2px 0 #0e172a,
+    2px 2px 0 #0e172a,
+    0 4px 0 #0e172a;
 }
 
-.tv-hero {
-  font-size: clamp(3.4rem, 10vh, 8rem);
+.qp-card {
+  background: #fffdf7;
+  color: #0e172a;
+  border: 4px solid #0e172a;
+  box-shadow: 6px 6px 0 0 #0e172a;
 }
 
-@media (max-height: 820px) {
-  .tv-overscan {
-    padding: max(2.2vh, 16px) max(3vw, 24px);
-  }
+.qp-card-dark {
+  background: #0e172a;
+  color: #fffdf7;
+  border: 4px solid #fffdf7;
+  box-shadow: 6px 6px 0 0 rgba(14, 23, 42, 0.55);
+}
+
+.qp-btn {
+  border: 3.5px solid #0e172a;
+  box-shadow: 5px 5px 0 0 #0e172a;
+  transition: transform 90ms ease, box-shadow 90ms ease;
+}
+
+.qp-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 6px 6px 0 0 #0e172a;
+}
+
+.qp-btn:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0 0 #0e172a;
+}
+
+.qp-pill {
+  border: 3px solid #0e172a;
+  box-shadow: 3px 3px 0 0 #0e172a;
+}
+
+.qp-card-tilt-l {
+  transform: rotate(-1.1deg);
+}
+
+.qp-card-tilt-r {
+  transform: rotate(1.1deg);
 }
 
 .press {
-  box-shadow: 4px 4px 0 0 var(--color-ink);
+  border: 3px solid #0e172a;
+  box-shadow: 4px 4px 0 0 #0e172a;
 }
 
 .press-yellow {
-  box-shadow: 4px 4px 0 0 var(--color-yellow);
+  border: 3px solid #0e172a;
+  box-shadow: 5px 5px 0 0 #ffd000;
 }
 
 .press:active:not(:disabled),
@@ -149,26 +218,141 @@ html.tv-mode body {
   transform: translate(2px, 2px);
 }
 
-.press:active:not(:disabled) {
-  box-shadow: 1px 1px 0 0 var(--color-ink);
+/* ===== TV MODE ZERO-SCROLL 16:9 LAYOUT ===== */
+html.tv-mode,
+html.tv-mode body {
+  height: 100dvh;
+  overflow: hidden;
 }
 
-.press-yellow:active:not(:disabled) {
-  box-shadow: 1px 1px 0 0 var(--color-yellow);
+.tv-overscan {
+  padding: max(2.6vh, 22px) max(3.2vw, 32px);
 }
 
+.tv-stage {
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.tv-code {
+  height: clamp(5.2rem, 13.5vh, 9.5rem);
+  font-size: clamp(2.8rem, 7.8vh, 5.8rem);
+}
+
+.tv-prompt {
+  font-size: clamp(1.85rem, 4.6vh, 3.8rem);
+}
+
+.tv-answer {
+  font-size: clamp(1.5rem, 3.7vh, 3.1rem);
+}
+
+.tv-hero {
+  font-size: clamp(3.2rem, 9.2vh, 7.2rem);
+}
+
+@media (max-height: 820px) {
+  .tv-overscan {
+    padding: max(1.8vh, 14px) max(2.4vw, 20px);
+  }
+}
+
+/* ===== ANIMATIONS ===== */
 .rise {
-  animation: rise 240ms ease-out;
+  animation: rise 260ms cubic-bezier(0.22, 1.25, 0.36, 1) both;
+}
+
+.qp-pop-in {
+  animation: qp-pop 340ms cubic-bezier(0.2, 1.4, 0.35, 1) both;
+}
+
+.qp-stamp-slam {
+  animation: qp-stamp 420ms cubic-bezier(0.18, 1.35, 0.35, 1) both;
+}
+
+.qp-screen-shake {
+  animation: qp-shake 420ms ease-out both;
+}
+
+.qp-avatar-bob {
+  animation: qp-bob 2.2s ease-in-out infinite;
+}
+
+.qp-hurry-pulse {
+  animation: qp-pulse 520ms ease-in-out infinite alternate;
+}
+
+@keyframes qp-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(12px) scale(0.98);
   }
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+@keyframes qp-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.45) rotate(-8deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.08) rotate(2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes qp-stamp {
+  0% {
+    opacity: 0;
+    transform: scale(2.4) rotate(-22deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(0.92) rotate(-8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-10deg);
+  }
+}
+
+@keyframes qp-shake {
+  0%, 100% { transform: translate(0, 0); }
+  15% { transform: translate(-7px, 4px); }
+  30% { transform: translate(7px, -5px); }
+  45% { transform: translate(-5px, -3px); }
+  60% { transform: translate(5px, 3px); }
+  75% { transform: translate(-2px, 2px); }
+}
+
+@keyframes qp-bob {
+  0%, 100% { transform: translateY(0px) rotate(-1.5deg); }
+  50% { transform: translateY(-5px) rotate(1.5deg); }
+}
+
+@keyframes qp-pulse {
+  from {
+    transform: scale(1);
+    background-color: #ff476f;
+    color: #fffdf7;
+  }
+  to {
+    transform: scale(1.09);
+    background-color: #ffd000;
+    color: #0e172a;
   }
 }
 

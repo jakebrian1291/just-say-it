@@ -1,14 +1,30 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Check, X } from "lucide-react";
-import { usePhaseChime } from "@/components/game/use-chime";
+import {
+  Check,
+  Crown,
+  Maximize2,
+  Mic,
+  MicOff,
+  Minimize2,
+  Music,
+  Sparkles,
+  Tv,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
 import { ACCENT, TimerChip, Wordmark, endsAtOf, useServerNow } from "@/components/game/chrome";
 import { QrCard } from "@/components/game/qr-card";
-import { useRoom } from "@/components/game/use-room";
+import { useGameAudio } from "@/components/game/use-chime";
 import { useHostVoice } from "@/components/game/use-host-voice";
+import { useRoom } from "@/components/game/use-room";
 import { useTvMode } from "@/components/game/use-tv-mode";
+import { QuipAvatar, avatarPaletteFor } from "@/lib/game/avatars";
 import { LIVE_ROUNDS } from "@/lib/game/content";
-import type { PublicPhase, PublicPlayer, PublicRoom } from "@/lib/game/types";
+import type { HostPersona } from "@/lib/game/host-voice";
+import { playUiClick, primeAudio } from "@/lib/game/sfx";
+import type { PublicMatchup, PublicPhase, PublicPlayer, PublicRoom } from "@/lib/game/types";
 
 export function TvScreen({ code, token }: { code: string; token: string | null }) {
   const as = token ? "host" : "audience";
@@ -16,12 +32,12 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
   const result = roomApi.result;
   const serverNow = result?.ok ? result.serverNow : Date.now();
   const now = useServerNow(serverNow, roomApi.receivedAt);
-  const phaseName = result?.ok ? result.room.phase.name : null;
-  usePhaseChime(phaseName);
+
   const { tvMode, fullscreen, enable, disable, toggle } = useTvMode();
   const [resetArmed, setResetArmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+
   const primaryRef = useRef<() => Promise<void>>(async () => undefined);
   const toggleRef = useRef(toggle);
   const disableRef = useRef(disable);
@@ -32,12 +48,19 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
 
   const you = result?.ok ? result.you : null;
   const room = result?.ok ? result.room : null;
-  const { voiceOn, toggleVoice } = useHostVoice(room);
+  const remaining = room ? endsAtOf(room.phase) : null;
+  const clock = remaining == null ? null : Math.max(0, remaining - now);
+
+  const { voiceOn, toggleVoice, persona, togglePersona, currentLine, speaking } = useHostVoice(room, clock);
+  const { musicOn, toggleMusic, sfxOn, toggleSfx } = useGameAudio(room, clock, speaking);
+
   const voiceToggleRef = useRef(toggleVoice);
   voiceToggleRef.current = toggleVoice;
 
   async function primary() {
     if (!token || !room || !you || you.role !== "host") return;
+    primeAudio();
+    playUiClick();
     setBusy(true);
     setNote("");
     const action =
@@ -86,23 +109,24 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
 
   if (!result) {
     return (
-      <main className={`grid place-items-center bg-ink px-6 text-paper ${tvMode ? "tv-stage" : "min-h-dvh"}`}>
-        <p className={`font-display ${tvMode ? "text-5xl" : "text-3xl"}`}>
-          {roomApi.netError ?? "Opening the room…"}
-        </p>
+      <main className={`qp-studio qp-studio-blue grid place-items-center px-6 ${tvMode ? "tv-stage" : "min-h-dvh"}`}>
+        <div className="qp-card rounded-3xl px-8 py-6">
+          <p className={`font-display text-ink ${tvMode ? "text-5xl" : "text-3xl"}`}>
+            {roomApi.netError ?? "Warming up the stage…"}
+          </p>
+        </div>
       </main>
     );
   }
+
   if (!result.ok || !room || !you) {
     return (
-      <main
-        className={`grid place-items-center bg-ink px-6 text-center text-paper ${tvMode ? "tv-stage" : "min-h-dvh"}`}
-      >
-        <div>
-          <p className={`font-display ${tvMode ? "text-6xl" : "text-4xl"}`}>
-            {result.ok ? "Still connecting" : result.message}
+      <main className={`qp-studio qp-studio-blue grid place-items-center px-6 text-center ${tvMode ? "tv-stage" : "min-h-dvh"}`}>
+        <div className="qp-card rounded-3xl px-8 py-7">
+          <p className={`font-display text-ink ${tvMode ? "text-5xl" : "text-3xl"}`}>
+            {result.ok ? "Still connecting…" : result.message}
           </p>
-          <Link to="/" className="mt-6 inline-block font-bold text-yellow">
+          <Link to="/" className="qp-btn mt-5 inline-flex h-12 items-center rounded-2xl bg-yellow px-6 font-display text-xl text-ink">
             Back home
           </Link>
         </div>
@@ -111,166 +135,759 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
   }
 
   const wash = room.phase.name !== "lobby" && room.phase.name !== "final";
-  const shell = wash ? ACCENT[room.accent] : "bg-ink text-paper";
-  const remaining = endsAtOf(room.phase);
-  const clock = remaining == null ? null : Math.max(0, remaining - now);
+  const shell = wash ? ACCENT[room.accent] : "qp-studio qp-studio-blue";
   const host = you.role === "host";
-  const showPlayers = room.phase.name !== "score" && room.phase.name !== "final";
-
-  const hostControls = host ? (
-    <HostControls
-      tv={tvMode}
-      room={room}
-      busy={busy}
-      resetArmed={resetArmed}
-      onReset={() => {
-        if (!resetArmed) {
-          setResetArmed(true);
-          return;
-        }
-        if (!token) return;
-        void roomApi.run({ type: "rematch", code, token });
-        setResetArmed(false);
-      }}
-      onPrimary={() => void primary()}
-    />
-  ) : tvMode ? (
-    <div className="flex justify-end">
-      <button
-        type="button"
-        onClick={() => void disable()}
-        className="h-12 rounded-2xl bg-paper px-4 font-bold text-ink press"
-      >
-        Exit TV Mode
-      </button>
-    </div>
-  ) : null;
+  const shakeStage = room.phase.name === "reveal" && Boolean(room.matchup?.unanimous);
 
   const stage = (
-    <>
-      <header className="flex items-center justify-between gap-4">
-        {wash ? <Wordmark tv={tvMode} /> : <Wordmark ink tv={tvMode} />}
+    <div className={`flex min-h-0 flex-1 flex-col ${shakeStage ? "qp-screen-shake" : ""}`}>
+      {/* TOP SHOW HEADER */}
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          {room.round ? (
-            <p className={`font-display ${tvMode ? "text-4xl" : "text-xl sm:text-2xl"}`}>{room.round.title}</p>
-          ) : (
-            <p
-              className={`font-bold tracking-widest ${
-                room.phase.name === "lobby" ? "text-yellow" : ""
-              } ${tvMode ? "text-2xl" : "text-sm"}`}
-            >
-              {room.phase.name === "round3" ? "ROUND 3" : room.phase.name === "final" ? "FINAL" : "LOBBY"}
-            </p>
-          )}
+          <Wordmark tv={tvMode} />
+          <span className="rounded-2xl bg-ink px-3.5 py-1 font-display text-sm tracking-wider text-yellow qp-pill sm:text-base">
+            {room.round
+              ? `${room.round.title.toUpperCase()} · ${room.round.kicker}`
+              : room.phase.name === "final"
+                ? "FINALE"
+                : `ROOM ${room.code}`}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
           <TimerChip ms={clock} tv={tvMode} />
-          <HostVoiceButton voiceOn={voiceOn} tv={tvMode} wash={wash} onToggle={toggleVoice} />
+          <AudioToggleBtn
+            on={musicOn}
+            label={musicOn ? "Music" : "Music Off"}
+            title="Toggle background music"
+            onClick={() => {
+              playUiClick();
+              toggleMusic();
+            }}
+            icon={<Music className="size-4" aria-hidden />}
+          />
+          <AudioToggleBtn
+            on={sfxOn}
+            label={sfxOn ? "SFX" : "SFX Off"}
+            title="Toggle sound effects"
+            onClick={() => {
+              playUiClick();
+              toggleSfx();
+            }}
+            icon={sfxOn ? <Volume2 className="size-4" aria-hidden /> : <VolumeX className="size-4" aria-hidden />}
+          />
+          <AudioToggleBtn
+            on={voiceOn}
+            label={voiceOn ? "Host (M)" : "Host Off"}
+            title="Toggle Host Voice (M)"
+            onClick={() => {
+              playUiClick();
+              toggleVoice();
+            }}
+            icon={voiceOn ? <Mic className="size-4" aria-hidden /> : <MicOff className="size-4" aria-hidden />}
+          />
+          <PersonaToggleBtn persona={persona} onToggle={togglePersona} />
           <TvModeButton
             tvMode={tvMode}
             fullscreen={fullscreen}
-            wash={wash}
-            onToggle={() => void toggle()}
-            onFullscreen={() => void enable()}
+            onToggle={() => {
+              playUiClick();
+              void toggle();
+            }}
+            onFullscreen={() => {
+              playUiClick();
+              void enable();
+            }}
           />
         </div>
       </header>
 
+      {/* LIVE ON-SCREEN HOST QUIP BANNER */}
+      {currentLine ? (
+        <div className={`mt-2.5 flex items-center gap-2.5 rounded-2xl bg-ink/90 px-4 text-paper qp-pill ${tvMode ? "py-2" : "py-1.5"}`}>
+          <span className="shrink-0 rounded-full bg-yellow px-2.5 py-0.5 text-xs font-bold tracking-wider text-ink">
+            {persona === "classic" ? "HOST" : "RALLY HOST"}
+          </span>
+          <p className={`truncate font-semibold text-paper ${tvMode ? "text-xl" : "text-sm sm:text-base"}`}>
+            “{currentLine}”
+          </p>
+        </div>
+      ) : null}
+
       {you.hostMismatch ? (
-        <p className={`rounded-2xl bg-paper font-bold text-ink ${tvMode ? "mt-3 px-5 py-3 text-xl" : "mt-4 px-4 py-3"}`}>
-          Watching only. Host buttons stay on the screen that opened the room.
+        <p className="mt-2.5 rounded-2xl bg-paper px-4 py-2 text-sm font-bold text-ink qp-pill">
+          Watching only — host controls stay on the screen that opened this room.
         </p>
       ) : null}
 
-      <section className={`flex min-h-0 flex-1 flex-col ${tvMode ? "mt-4" : "mt-4"}`}>
-        {room.phase.name === "lobby" ? <Lobby code={code} tv={tvMode} /> : null}
+      {/* MAIN STAGE */}
+      <section className="mt-3 flex min-h-0 flex-1 flex-col">
+        {room.phase.name === "lobby" ? (
+          <LobbyStage
+            code={code}
+            players={room.players}
+            host={host}
+            tv={tvMode}
+            onKick={(playerId) => {
+              if (!token) return;
+              playUiClick();
+              void roomApi.run({ type: "kick", code, token, playerId });
+            }}
+          />
+        ) : null}
+
         {room.phase.name === "intro" && room.round ? (
-          <div className="rise flex flex-1 flex-col justify-center">
-            <p className={`font-display leading-none ${tvMode ? "tv-hero" : "text-6xl sm:text-8xl"}`}>
-              {room.round.title}
-            </p>
-            <p className={`mt-5 max-w-5xl font-bold ${tvMode ? "text-5xl" : "text-2xl"}`}>{room.round.detail}</p>
-          </div>
+          <RoundIntroStage round={room.round} tv={tvMode} />
         ) : null}
+
         {room.phase.name === "writing" && room.round ? (
-          <div className="flex flex-1 flex-col justify-center">
-            <p className={`font-display leading-none ${tvMode ? "tv-hero" : "text-5xl sm:text-7xl"}`}>Write four.</p>
-            <p className={`mt-5 max-w-5xl font-bold ${tvMode ? "text-5xl" : "text-xl"}`}>
-              Every phone has its own prompts. {room.players.filter((player) => player.ready).length} of{" "}
-              {room.players.length} locked in.
-            </p>
-          </div>
+          <WritingStage players={room.players} tv={tvMode} />
         ) : null}
+
         {(room.phase.name === "vote" || room.phase.name === "reveal") && room.matchup ? (
-          <Showdown room={room} tv={tvMode} />
+          <MatchupStage
+            phase={room.phase}
+            matchup={room.matchup}
+            players={room.players}
+            tv={tvMode}
+          />
         ) : null}
-        {room.phase.name === "score" && room.round ? (
-          <Scoreboard room={room} title={`End of ${room.round.title}`} tv={tvMode} />
+
+        {room.phase.name === "score" ? (
+          <ScoreboardStage
+            room={room}
+            title={`After ${LIVE_ROUNDS[room.phase.roundIndex]?.title ?? "Round"}`}
+            tv={tvMode}
+          />
         ) : null}
-        {room.phase.name === "round3" ? <RoundThree tv={tvMode} /> : null}
-        {room.phase.name === "final" ? <Scoreboard room={room} title="Final" podium tv={tvMode} /> : null}
+
+        {room.phase.name === "round3" ? <RoundThreeStage tv={tvMode} /> : null}
+
+        {room.phase.name === "final" ? <FinaleStage room={room} tv={tvMode} /> : null}
       </section>
 
-      {showPlayers ? (
-        <PlayerRow
-          players={room.players}
-          lobby={room.phase.name === "lobby"}
-          host={host}
-          tv={tvMode}
-          onKick={(playerId) => {
-            if (!token) return;
-            void roomApi.run({ type: "kick", code, token, playerId });
-          }}
-        />
+      {/* BOTTOM HOST CONTROLS */}
+      {note ? (
+        <p className="mt-2 rounded-2xl bg-coral px-4 py-2 text-center font-bold text-paper qp-pill">{note}</p>
       ) : null}
 
-      {note ? <p className={`mt-2 font-bold ${tvMode ? "text-xl" : ""}`}>{note}</p> : null}
-      {roomApi.netError ? <p className={`mt-2 font-bold ${tvMode ? "text-xl" : ""}`}>{roomApi.netError}</p> : null}
-    </>
+      <footer className="mt-3 flex items-center justify-between gap-3">
+        {room.phase.name === "lobby" ? (
+          <p className={`font-bold text-paper/90 ${tvMode ? "text-xl" : "text-sm"}`}>
+            {room.players.length < 2
+              ? "Need at least 2 players to start!"
+              : `${room.players.length} players ready · Press Space or Start!`}
+          </p>
+        ) : (
+          <p className={`font-bold opacity-85 ${tvMode ? "text-lg" : "text-xs sm:text-sm"}`}>
+            Space / Enter: Next · F: TV Mode · M: Host Voice
+          </p>
+        )}
+
+        {host ? (
+          <HostControls
+            tv={tvMode}
+            room={room}
+            busy={busy}
+            resetArmed={resetArmed}
+            onReset={() => {
+              playUiClick();
+              if (!resetArmed) {
+                setResetArmed(true);
+                return;
+              }
+              if (!token) return;
+              void roomApi.run({ type: "rematch", code, token });
+              setResetArmed(false);
+            }}
+            onPrimary={() => void primary()}
+          />
+        ) : tvMode ? (
+          <button
+            type="button"
+            onClick={() => void disable()}
+            className="qp-btn h-11 rounded-2xl bg-paper px-4 font-bold text-ink"
+          >
+            Exit TV Mode
+          </button>
+        ) : null}
+      </footer>
+    </div>
   );
 
   if (tvMode) {
     return (
-      <main className={`tv-stage relative ${shell}`}>
-        <div className="stage-grid pointer-events-none absolute inset-0 opacity-20" />
-        <div className="tv-overscan relative flex h-full flex-col">
-          {stage}
-          {hostControls ? <div className="mt-4 shrink-0">{hostControls}</div> : null}
-        </div>
+      <main className={`${shell} tv-stage tv-overscan flex flex-col`}>
+        {stage}
       </main>
     );
   }
 
   return (
-    <main className={`relative min-h-dvh ${shell}`}>
-      <div className="stage-grid pointer-events-none absolute inset-0 opacity-20" />
-      <div className="relative mx-auto flex min-h-dvh max-w-6xl flex-col px-4 py-4 pb-28 sm:px-8">
-        {stage}
-      </div>
-      {host ? <div className="safe-bottom fixed inset-x-0 bottom-0 px-4 pb-4">{hostControls}</div> : null}
+    <main className={`${shell} min-h-dvh px-4 py-4 sm:px-8 sm:py-6`}>
+      <div className="mx-auto flex min-h-[calc(100dvh-3rem)] w-full max-w-6xl flex-col">{stage}</div>
     </main>
   );
 }
 
-function HostVoiceButton({
-  voiceOn,
+/* ===== SUB-STAGES ===== */
+
+function LobbyStage({
+  code,
+  players,
+  host,
   tv,
-  wash,
-  onToggle,
+  onKick,
 }: {
-  voiceOn: boolean;
+  code: string;
+  players: PublicPlayer[];
+  host: boolean;
   tv: boolean;
-  wash: boolean;
-  onToggle: () => void;
+  onKick: (id: string) => void;
 }) {
-  const tone = wash ? "bg-paper text-ink" : "bg-yellow text-on-yellow";
+  return (
+    <div className="rise grid min-h-0 flex-1 gap-4 lg:grid-cols-[1.35fr_0.85fr]">
+      {/* Left: Giant Room Code + Player Avatars */}
+      <div className="flex min-h-0 flex-col gap-4">
+        <div className="qp-card qp-card-tilt-l rounded-3xl p-5 sm:p-6">
+          <p className={`font-bold tracking-widest text-electric ${tv ? "text-lg" : "text-xs sm:text-sm"}`}>
+            JOIN ON YOUR PHONE · ENTER ROOM CODE
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2.5 sm:gap-3">
+            {code.split("").map((letter, idx) => (
+              <span
+                key={idx}
+                className={`grid place-items-center rounded-2xl bg-yellow font-display leading-none text-ink qp-pill ${
+                  tv ? "tv-code min-w-[5.2rem] px-5" : "h-16 w-16 text-5xl sm:h-20 sm:w-20 sm:text-6xl"
+                }`}
+              >
+                {letter}
+              </span>
+            ))}
+          </div>
+          <p className={`mt-3 font-semibold text-ink/75 ${tv ? "text-xl" : "text-sm sm:text-base"}`}>
+            2–8 players · 4 prompts per round · Yellow (100) → Green (200) → Purple (300)
+          </p>
+        </div>
+
+        {/* Character Roster */}
+        <div className="flex min-h-0 flex-1 flex-col rounded-3xl border-4 border-ink bg-ink/35 p-4 backdrop-blur-xs">
+          <div className="flex items-center justify-between">
+            <p className={`qp-title-sm text-paper ${tv ? "text-3xl" : "text-xl"}`}>
+              PLAYERS IN THE ROOM ({players.length}/8)
+            </p>
+          </div>
+          {players.length === 0 ? (
+            <div className="flex flex-1 flex-col items-center justify-center py-6 text-center">
+              <div className="flex gap-3 opacity-80">
+                <QuipAvatar seed="wait-1" index={0} size={tv ? 74 : 56} mood="idle" className="qp-avatar-bob" />
+                <QuipAvatar seed="wait-2" index={1} size={tv ? 74 : 56} mood="happy" className="qp-avatar-bob" style={{ animationDelay: "0.4s" }} />
+                <QuipAvatar seed="wait-3" index={2} size={tv ? 74 : 56} mood="hyped" className="qp-avatar-bob" style={{ animationDelay: "0.8s" }} />
+              </div>
+              <p className={`mt-3 font-display text-paper/90 ${tv ? "text-3xl" : "text-xl"}`}>
+                Scan the QR code to jump in!
+              </p>
+            </div>
+          ) : (
+            <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {players.map((player, index) => (
+                <li
+                  key={player.id}
+                  className={`qp-pop-in qp-card relative flex flex-col items-center rounded-2xl p-3 text-center ${
+                    player.connected ? "" : "opacity-55"
+                  }`}
+                >
+                  {host ? (
+                    <button
+                      type="button"
+                      aria-label={`Remove ${player.name}`}
+                      onClick={() => onKick(player.id)}
+                      className="absolute top-1.5 right-1.5 grid size-7 place-items-center rounded-full bg-ink text-paper hover:bg-coral"
+                    >
+                      <X className="size-4" />
+                    </button>
+                  ) : null}
+                  <QuipAvatar
+                    seed={player.id}
+                    index={index}
+                    size={tv ? 76 : 58}
+                    mood="happy"
+                    className="qp-avatar-bob"
+                    style={{ animationDelay: `${index * 0.18}s` }}
+                  />
+                  <span className={`mt-1.5 w-full truncate font-display text-ink ${tv ? "text-2xl" : "text-lg"}`}>
+                    {player.name}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      {/* Right: Framed QR Code */}
+      <div className="flex min-h-0 flex-col">
+        <div className="mb-2 text-center">
+          <span className="inline-block rounded-full bg-yellow px-4 py-1 font-display text-base tracking-wider text-ink qp-pill">
+            SCAN WITH PHONE CAMERA
+          </span>
+        </div>
+        <div className="min-h-0 flex-1">
+          <QrCard code={code} tv={tv} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RoundIntroStage({ round, tv }: { round: NonNullable<PublicRoom["round"]>; tv: boolean }) {
+  return (
+    <div className="rise flex flex-1 flex-col items-center justify-center text-center">
+      <span className="rounded-full bg-ink px-6 py-1.5 font-display text-xl tracking-widest text-yellow qp-pill">
+        {round.kicker} ROUND
+      </span>
+      <h2 className={`qp-title mt-4 leading-none text-paper ${tv ? "tv-hero" : "text-6xl sm:text-8xl"}`}>
+        {round.title}!
+      </h2>
+      <div className="qp-card mt-6 max-w-3xl -rotate-1 rounded-3xl px-8 py-6">
+        <p className={`font-display text-ink ${tv ? "text-4xl" : "text-2xl sm:text-3xl"}`}>{round.detail}</p>
+        <p className={`mt-2 font-bold text-electric ${tv ? "text-2xl" : "text-base sm:text-lg"}`}>
+          Sweep every vote for a JUST SAY IT! 2× point bonus!
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function WritingStage({ players, tv }: { players: PublicPlayer[]; tv: boolean }) {
+  const readyCount = players.filter((p) => p.ready).length;
+  return (
+    <div className="rise flex min-h-0 flex-1 flex-col justify-center">
+      <div className="text-center">
+        <h2 className={`qp-title leading-none text-paper ${tv ? "tv-hero" : "text-5xl sm:text-7xl"}`}>
+          WRITE FOUR ANSWERS!
+        </h2>
+        <p className={`mt-2 inline-block rounded-full bg-ink px-5 py-1.5 font-display text-yellow qp-pill ${tv ? "text-2xl" : "text-lg"}`}>
+          {readyCount} of {players.length} locked in
+        </p>
+      </div>
+
+      <ul className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {players.map((player, index) => (
+          <li
+            key={player.id}
+            className={`qp-card flex flex-col items-center rounded-3xl p-4 text-center transition-transform ${
+              player.ready ? "scale-[1.03] bg-yellow" : "bg-paper"
+            }`}
+          >
+            <QuipAvatar
+              seed={player.id}
+              index={index}
+              size={tv ? 82 : 62}
+              mood={player.ready ? "hyped" : "idle"}
+              className={player.ready ? "qp-avatar-bob" : ""}
+            />
+            <p className={`mt-2 w-full truncate font-display text-ink ${tv ? "text-2xl" : "text-lg"}`}>
+              {player.name}
+            </p>
+            <span
+              className={`mt-1.5 inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-xs font-bold qp-pill ${
+                player.ready ? "bg-green text-ink" : "bg-ink/10 text-ink/70"
+              }`}
+            >
+              {player.ready ? (
+                <>
+                  <Check className="size-3.5" aria-hidden /> LOCKED IN!
+                </>
+              ) : (
+                "WRITING…"
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function MatchupStage({
+  phase,
+  matchup,
+  players,
+  tv,
+}: {
+  phase: Extract<PublicPhase, { name: "vote" | "reveal" }>;
+  matchup: PublicMatchup;
+  players: PublicPlayer[];
+  tv: boolean;
+}) {
+  const reveal = phase.name === "reveal";
+  const aWins = reveal && matchup.votesA > matchup.votesB;
+  const bWins = reveal && matchup.votesB > matchup.votesA;
+
+  const findIdx = (name: string | null) => {
+    if (!name) return undefined;
+    const idx = players.findIndex((p) => p.name === name);
+    return idx >= 0 ? idx : undefined;
+  };
+
+  return (
+    <div className="rise flex min-h-0 flex-1 flex-col">
+      {/* Top Prompt Speech-Bubble Card */}
+      <div className="qp-card relative mx-auto w-full max-w-5xl rounded-3xl px-6 py-4 text-center">
+        <div className="flex items-center justify-between gap-2 text-xs font-bold tracking-widest text-electric sm:text-sm">
+          <span>
+            MATCHUP {phase.matchupIndex + 1} OF {phase.matchupTotal}
+          </span>
+          <span>
+            {reveal
+              ? matchup.unanimous
+                ? "UNANIMOUS SWEEP!"
+                : matchup.tie
+                  ? "DEAD TIE!"
+                  : "VOTES COUNTED!"
+              : `${matchup.votedCount} / ${matchup.voterTotal} VOTED`}
+          </span>
+        </div>
+        <h2 className={`mt-1 font-display leading-tight text-ink ${tv ? "tv-prompt" : "text-2xl sm:text-4xl"}`}>
+          {matchup.prompt}
+        </h2>
+      </div>
+
+      {/* Head-to-Head VS Cards */}
+      <div className="relative mt-4 grid min-h-0 flex-1 gap-4 md:grid-cols-2 md:gap-6">
+        <AnswerCard
+          side="A"
+          text={matchup.aText}
+          author={matchup.aName}
+          authorIdx={findIdx(matchup.aName)}
+          votes={matchup.votesA}
+          voters={matchup.votersA ?? []}
+          points={matchup.pointsA}
+          players={players}
+          reveal={reveal}
+          winner={aWins}
+          unanimousWin={aWins && matchup.unanimous}
+          tilt="left"
+          tv={tv}
+        />
+
+        {/* Center VS Badge */}
+        <div className="pointer-events-none absolute top-1/2 left-1/2 z-20 hidden -translate-x-1/2 -translate-y-1/2 md:block">
+          <div className="grid size-16 -rotate-6 place-items-center rounded-full bg-yellow font-display text-3xl text-ink qp-pill">
+            VS
+          </div>
+        </div>
+
+        <AnswerCard
+          side="B"
+          text={matchup.bText}
+          author={matchup.bName}
+          authorIdx={findIdx(matchup.bName)}
+          votes={matchup.votesB}
+          voters={matchup.votersB ?? []}
+          points={matchup.pointsB}
+          players={players}
+          reveal={reveal}
+          winner={bWins}
+          unanimousWin={bWins && matchup.unanimous}
+          tilt="right"
+          tv={tv}
+        />
+      </div>
+    </div>
+  );
+}
+
+function AnswerCard({
+  side,
+  text,
+  author,
+  authorIdx,
+  votes,
+  voters,
+  points,
+  players,
+  reveal,
+  winner,
+  unanimousWin,
+  tilt,
+  tv,
+}: {
+  side: "A" | "B";
+  text: string;
+  author: string | null;
+  authorIdx?: number;
+  votes: number;
+  voters: string[];
+  points: number | null;
+  players: PublicPlayer[];
+  reveal: boolean;
+  winner: boolean;
+  unanimousWin: boolean;
+  tilt: "left" | "right";
+  tv: boolean;
+}) {
+  return (
+    <article
+      className={`qp-card relative flex min-h-0 flex-col justify-between rounded-3xl p-5 sm:p-6 ${
+        tilt === "left" ? "qp-card-tilt-l" : "qp-card-tilt-r"
+      } ${winner ? "ring-6 ring-yellow" : ""}`}
+    >
+      {/* Top bar: Side badge + Author reveal */}
+      <div className="flex items-center justify-between gap-2">
+        <span className="rounded-xl bg-ink px-3 py-1 font-display text-base text-yellow qp-pill">
+          ANSWER {side}
+        </span>
+
+        {reveal && author ? (
+          <div className="qp-pop-in flex items-center gap-2 rounded-full bg-yellow py-1 pr-3.5 pl-1.5 text-ink qp-pill">
+            <QuipAvatar
+              seed={author}
+              index={authorIdx}
+              size={tv ? 42 : 34}
+              mood={winner ? "hyped" : "shocked"}
+            />
+            <span className={`font-display ${tv ? "text-2xl" : "text-lg"}`}>{author}</span>
+          </div>
+        ) : null}
+      </div>
+
+      {/* Main Answer Text */}
+      <div className="my-auto py-3 text-center">
+        <p className={`font-display leading-tight text-ink ${tv ? "tv-answer" : "text-2xl sm:text-4xl"}`}>
+          “{text}”
+        </p>
+      </div>
+
+      {/* Bottom Reveal: Voter Avatar Chips + Points */}
+      {reveal ? (
+        <div className="flex flex-wrap items-end justify-between gap-2 border-t-3 border-ink/15 pt-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {voters.length > 0 ? (
+              voters.map((voterName, idx) => {
+                const pIdx = players.findIndex((p) => p.name === voterName);
+                return (
+                  <span
+                    key={`${voterName}-${idx}`}
+                    className="qp-pop-in inline-flex items-center gap-1 rounded-full bg-electric/15 py-0.5 pr-2.5 pl-1 text-xs font-bold text-ink qp-pill sm:text-sm"
+                    style={{ animationDelay: `${160 + idx * 140}ms` }}
+                  >
+                    <QuipAvatar seed={voterName} index={pIdx >= 0 ? pIdx : idx} size={24} mood="happy" />
+                    {voterName}
+                  </span>
+                );
+              })
+            ) : (
+              <span className="text-sm font-bold text-ink/50">
+                {votes === 0 ? "0 votes" : `${votes} vote${votes === 1 ? "" : "s"}`}
+              </span>
+            )}
+          </div>
+
+          <span
+            className={`qp-pop-in rounded-2xl px-3.5 py-1 font-display tabular-nums qp-pill ${
+              winner ? "bg-green text-ink" : "bg-ink/10 text-ink"
+            } ${tv ? "text-3xl" : "text-xl"}`}
+          >
+            +{points ?? 0}
+          </span>
+        </div>
+      ) : (
+        <div className="h-6" />
+      )}
+
+      {/* Explosive Unanimous JUST SAY IT! Stamp */}
+      {unanimousWin ? (
+        <div className="qp-stamp-slam pointer-events-none absolute top-1/2 left-1/2 z-30 -translate-x-1/2 -translate-y-1/2">
+          <div className="rounded-3xl border-4 border-ink bg-coral px-6 py-3 text-center shadow-[8px_8px_0_0_#0e172a]">
+            <p className={`qp-title leading-none text-yellow whitespace-nowrap ${tv ? "text-6xl" : "text-4xl sm:text-5xl"}`}>
+              JUST SAY IT!
+            </p>
+            <p className="mt-1 font-display text-lg tracking-wider text-paper">
+              UNANIMOUS · 2× POINTS!
+            </p>
+          </div>
+        </div>
+      ) : null}
+    </article>
+  );
+}
+
+function ScoreboardStage({ room, title, tv }: { room: PublicRoom; title: string; tv: boolean }) {
+  const ranked = [...room.players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  const maxScore = Math.max(100, ranked[0]?.score ?? 100);
+  const dense = tv && ranked.length > 5;
+
+  return (
+    <div className="rise flex min-h-0 flex-1 flex-col">
+      <h2 className={`qp-title leading-none text-paper ${tv ? "text-6xl" : "text-4xl sm:text-6xl"}`}>
+        {title}
+      </h2>
+      <ol className="mt-4 grid min-h-0 flex-1 content-start gap-2.5">
+        {ranked.map((player, index) => {
+          const origIdx = room.players.findIndex((p) => p.id === player.id);
+          const palette = avatarPaletteFor(player.id, origIdx >= 0 ? origIdx : index);
+          const pct = Math.max(18, Math.round((player.score / maxScore) * 100));
+          return (
+            <li
+              key={player.id}
+              className="qp-pop-in relative overflow-hidden rounded-2xl border-4 border-ink bg-paper/95 shadow-[5px_5px_0_0_#0e172a]"
+              style={{ animationDelay: `${index * 90}ms` }}
+            >
+              {/* Animated colored score bar */}
+              <div
+                className="absolute inset-y-0 left-0 opacity-25 transition-all duration-700"
+                style={{ width: `${pct}%`, backgroundColor: palette.body }}
+              />
+              <div
+                className={`relative flex items-center justify-between gap-3 ${
+                  dense ? "px-4 py-2" : tv ? "px-6 py-3" : "px-4 py-2.5"
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <span className={`font-display text-ink ${dense ? "text-2xl" : tv ? "text-4xl" : "text-2xl"}`}>
+                    #{index + 1}
+                  </span>
+                  <QuipAvatar
+                    seed={player.id}
+                    index={origIdx >= 0 ? origIdx : index}
+                    size={dense ? 42 : tv ? 58 : 44}
+                    mood={index === 0 ? "winner" : "happy"}
+                  />
+                  <span className={`font-display text-ink ${dense ? "text-2xl" : tv ? "text-4xl" : "text-2xl"}`}>
+                    {player.name}
+                  </span>
+                  {index === 0 ? <Crown className="size-7 text-yellow fill-yellow stroke-ink" aria-hidden /> : null}
+                </div>
+                <span className={`font-display tabular-nums text-ink ${dense ? "text-2xl" : tv ? "text-4xl" : "text-2xl"}`}>
+                  {player.score}
+                </span>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+function RoundThreeStage({ tv }: { tv: boolean }) {
+  return (
+    <div className="rise flex flex-1 flex-col items-center justify-center text-center">
+      <Sparkles className="size-16 text-yellow" aria-hidden />
+      <h2 className={`qp-title mt-3 leading-none text-paper ${tv ? "tv-hero" : "text-5xl sm:text-8xl"}`}>
+        ROUND 3 COMPLETE!
+      </h2>
+      <div className="qp-card mt-5 rounded-3xl px-8 py-5">
+        <p className={`font-display text-ink ${tv ? "text-4xl" : "text-2xl"}`}>
+          Drumroll please… the Final Podium is up next!
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function FinaleStage({ room, tv }: { room: PublicRoom; tv: boolean }) {
+  const ranked = [...room.players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  const champ = ranked[0];
+  const champIdx = champ ? room.players.findIndex((p) => p.id === champ.id) : 0;
+
+  return (
+    <div className="rise flex min-h-0 flex-1 flex-col items-center justify-center gap-4">
+      {champ ? (
+        <div className="qp-card qp-pop-in flex flex-col items-center rounded-3xl bg-yellow px-8 py-5 text-center">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-1 font-display text-sm tracking-widest text-yellow">
+            <Crown className="size-4" aria-hidden /> JUST SAY IT CHAMPION!
+          </span>
+          <div className="mt-3 flex items-center gap-5">
+            <QuipAvatar
+              seed={champ.id}
+              index={champIdx >= 0 ? champIdx : 0}
+              size={tv ? 116 : 88}
+              mood="winner"
+              className="qp-avatar-bob"
+            />
+            <div className="text-left">
+              <p className={`qp-title leading-none text-paper ${tv ? "text-7xl" : "text-5xl sm:text-6xl"}`}>
+                {champ.name}
+              </p>
+              <p className={`mt-1 font-display tabular-nums text-ink ${tv ? "text-4xl" : "text-2xl"}`}>
+                {champ.score} POINTS
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {ranked.length > 1 ? (
+        <ol className="grid w-full max-w-3xl gap-2 sm:grid-cols-2">
+          {ranked.slice(1).map((player, idx) => {
+            const origIdx = room.players.findIndex((p) => p.id === player.id);
+            return (
+              <li
+                key={player.id}
+                className="flex items-center justify-between rounded-2xl bg-paper px-4 py-2.5 text-ink qp-pill"
+              >
+                <span className="flex items-center gap-2.5">
+                  <span className="font-display text-xl">#{idx + 2}</span>
+                  <QuipAvatar seed={player.id} index={origIdx >= 0 ? origIdx : idx + 1} size={36} mood="happy" />
+                  <span className="font-display text-xl">{player.name}</span>
+                </span>
+                <span className="font-display text-xl tabular-nums">{player.score}</span>
+              </li>
+            );
+          })}
+        </ol>
+      ) : null}
+    </div>
+  );
+}
+
+/* ===== HUD CONTROLS ===== */
+
+function AudioToggleBtn({
+  on,
+  label,
+  title,
+  onClick,
+  icon,
+}: {
+  on: boolean;
+  label: string;
+  title: string;
+  onClick: () => void;
+  icon: React.ReactNode;
+}) {
   return (
     <button
       type="button"
-      onClick={onToggle}
-      aria-pressed={voiceOn}
-      aria-label={voiceOn ? "Host Voice ON" : "Host Voice OFF"}
-      className={`rounded-2xl font-bold press ${tone} ${tv ? "h-12 px-4 text-lg" : "h-11 px-3 text-sm"}`}
+      onClick={onClick}
+      title={title}
+      aria-pressed={on}
+      className={`qp-pill flex h-10 items-center gap-1.5 rounded-xl px-3 text-xs font-bold sm:text-sm ${
+        on ? "bg-paper text-ink" : "bg-ink/70 text-paper/75"
+      }`}
     >
-      {tv ? (voiceOn ? "Voice" : "Muted") : voiceOn ? "Host Voice ON" : "Host Voice OFF"}
+      {icon}
+      <span className="hidden sm:inline">{label}</span>
+    </button>
+  );
+}
+
+function PersonaToggleBtn({ persona, onToggle }: { persona: HostPersona; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        playUiClick();
+        onToggle();
+      }}
+      title="Switch host style: Classic Schmitty-style vs Bombastic Rally Host"
+      className="qp-pill flex h-10 items-center gap-1.5 rounded-xl bg-yellow px-3 text-xs font-bold text-ink sm:text-sm"
+    >
+      <Sparkles className="size-3.5" aria-hidden />
+      <span>{persona === "classic" ? "Classic Host" : "Rally Host"}</span>
     </button>
   );
 }
@@ -278,47 +895,48 @@ function HostVoiceButton({
 function TvModeButton({
   tvMode,
   fullscreen,
-  wash,
   onToggle,
   onFullscreen,
 }: {
   tvMode: boolean;
   fullscreen: boolean;
-  wash: boolean;
   onToggle: () => void;
   onFullscreen: () => void;
 }) {
-  const tone = wash ? "bg-paper text-ink" : "bg-yellow text-on-yellow";
-  if (tvMode && !fullscreen) {
-    return (
-      <div className="flex items-center gap-2">
+  return (
+    <div className="flex items-center gap-1.5">
+      <button
+        type="button"
+        onClick={onToggle}
+        title="Toggle TV Mode (F)"
+        className={`qp-pill flex h-10 items-center gap-1.5 rounded-xl px-3 text-xs font-bold sm:text-sm ${
+          tvMode ? "bg-green text-ink" : "bg-paper text-ink"
+        }`}
+      >
+        <Tv className="size-4" aria-hidden />
+        <span>{tvMode ? "TV On" : "TV Mode"}</span>
+      </button>
+      {tvMode && !fullscreen ? (
         <button
           type="button"
           onClick={onFullscreen}
-          className={`rounded-2xl font-bold press ${tone} ${tvMode ? "h-12 px-4 text-lg" : "h-11 px-3 text-sm"}`}
+          title="Enter Fullscreen"
+          className="qp-pill flex h-10 items-center rounded-xl bg-paper px-2.5 text-ink"
         >
-          Fullscreen
+          <Maximize2 className="size-4" aria-hidden />
         </button>
+      ) : null}
+      {tvMode && fullscreen ? (
         <button
           type="button"
           onClick={onToggle}
-          aria-pressed="true"
-          className={`rounded-2xl bg-ink font-bold text-paper press-yellow ${tvMode ? "h-12 px-4 text-lg" : "h-11 px-3 text-sm"}`}
+          title="Exit Fullscreen"
+          className="qp-pill flex h-10 items-center rounded-xl bg-paper px-2.5 text-ink"
         >
-          Exit TV Mode
+          <Minimize2 className="size-4" aria-hidden />
         </button>
-      </div>
-    );
-  }
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-pressed={tvMode}
-      className={`rounded-2xl font-bold ${tvMode ? "h-12 bg-ink px-4 text-lg text-paper press-yellow" : `h-11 px-3 text-sm ${tone} press`}`}
-    >
-      {tvMode ? "Exit TV Mode" : "TV Mode"}
-    </button>
+      ) : null}
+    </div>
   );
 }
 
@@ -337,314 +955,42 @@ function HostControls({
   onReset: () => void;
   onPrimary: () => void;
 }) {
+  const label =
+    room.phase.name === "lobby"
+      ? "Start Game!"
+      : room.phase.name === "final"
+        ? "Play Again!"
+        : room.phase.name === "writing"
+          ? "Close Writing"
+          : room.phase.name === "vote"
+            ? "Reveal Votes!"
+            : "Next →";
+
+  const disabled = busy || (room.phase.name === "lobby" && room.players.length < 2);
+
   return (
-    <div className={`mx-auto flex w-full items-center gap-3 ${tv ? "" : "max-w-6xl"}`}>
+    <div className="flex items-center gap-2.5">
       {room.phase.name !== "lobby" && room.phase.name !== "final" ? (
-        <button type="button" onClick={onReset} className="h-14 rounded-2xl bg-paper px-4 font-bold text-ink press">
-          {resetArmed ? "Reset room?" : "Reset"}
+        <button
+          type="button"
+          onClick={onReset}
+          className={`qp-btn rounded-2xl px-4 font-bold ${
+            resetArmed ? "bg-coral text-paper" : "bg-paper text-ink"
+          } ${tv ? "h-12 text-lg" : "h-11 text-sm"}`}
+        >
+          {resetArmed ? "Tap again to reset" : "Reset"}
         </button>
       ) : null}
       <button
         type="button"
-        disabled={busy || (room.phase.name === "lobby" && room.players.length < 2)}
         onClick={onPrimary}
-        className={`h-14 flex-1 rounded-2xl bg-ink font-display text-paper press-yellow disabled:opacity-40 ${
-          tv ? "text-3xl" : "text-2xl"
+        disabled={disabled}
+        className={`qp-btn rounded-2xl bg-yellow font-display text-ink disabled:opacity-45 ${
+          tv ? "h-14 px-8 text-3xl" : "h-12 px-6 text-2xl"
         }`}
       >
-        {hostLabel(room.phase, room.players.length)}
+        {busy ? "…" : label}
       </button>
     </div>
-  );
-}
-
-function hostLabel(phase: PublicPhase, count: number) {
-  switch (phase.name) {
-    case "lobby":
-      return count >= 2 ? "Start the game" : "Need 2 phones";
-    case "intro":
-      return "Skip intro";
-    case "writing":
-      return "Lock answers";
-    case "vote":
-      return "Close voting";
-    case "reveal":
-      return "Next";
-    case "score":
-      return "Continue";
-    case "round3":
-      return "Show the podium";
-    case "final":
-      return "Play again";
-  }
-}
-
-function Lobby({ code, tv }: { code: string; tv: boolean }) {
-  if (tv) {
-    return (
-      <div className="grid min-h-0 flex-1 grid-cols-[1.15fr_0.85fr] items-stretch gap-8">
-        <div className="flex min-h-0 flex-col">
-          <p className="text-2xl font-bold tracking-widest text-yellow">JOIN AT THE CODE</p>
-          <div className="mt-4 grid grid-cols-4 gap-4">
-            {code.split("").map((letter, index) => (
-              <div
-                key={`${letter}${index}`}
-                className="tv-code grid place-items-center rounded-3xl bg-yellow font-display text-on-yellow"
-              >
-                {letter}
-              </div>
-            ))}
-          </div>
-          <p className="mt-5 max-w-2xl text-2xl font-bold text-paper/80">
-            Four answers a player. Yellow, then green, then purple. 100, 200, then 300 a vote.
-          </p>
-          <ol className="mt-5 grid grid-cols-3 gap-3">
-            {LIVE_ROUNDS.map((round) => (
-              <li key={round.title} className={`rounded-2xl px-4 py-4 ${ACCENT[round.accent]}`}>
-                <p className="font-display text-3xl leading-none">{round.title}</p>
-                <p className="mt-2 text-lg font-bold">{round.detail}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-        <QrCard code={code} tv />
-      </div>
-    );
-  }
-
-  return (
-    <div className="grid flex-1 items-start gap-6 lg:grid-cols-[1.2fr_0.8fr]">
-      <div>
-        <p className="text-sm font-bold tracking-widest text-yellow">JOIN AT THE CODE</p>
-        <div className="mt-3 grid grid-cols-4 gap-2 sm:gap-3">
-          {code.split("").map((letter, index) => (
-            <div
-              key={`${letter}${index}`}
-              className="grid h-20 place-items-center rounded-2xl bg-yellow font-display text-5xl text-on-yellow sm:h-28 sm:text-7xl"
-            >
-              {letter}
-            </div>
-          ))}
-        </div>
-        <p className="mt-4 max-w-md text-lg font-bold text-paper/80">
-          Four answers a player. Yellow, then green, then purple. 100, 200, then 300 a vote.
-        </p>
-        <ol className="mt-4 grid gap-2 sm:grid-cols-3">
-          {LIVE_ROUNDS.map((round) => (
-            <li key={round.title} className={`rounded-2xl px-3 py-3 ${ACCENT[round.accent]}`}>
-              <p className="font-display text-lg leading-none">{round.title}</p>
-              <p className="mt-1 text-xs font-bold">{round.detail}</p>
-            </li>
-          ))}
-        </ol>
-      </div>
-      <QrCard code={code} />
-    </div>
-  );
-}
-
-function Showdown({ room, tv }: { room: PublicRoom; tv: boolean }) {
-  const matchup = room.matchup;
-  const phase = room.phase;
-  if (!matchup || (phase.name !== "vote" && phase.name !== "reveal")) return null;
-  const total = Math.max(matchup.voterTotal, 1);
-  return (
-    <div className="rise flex min-h-0 flex-1 flex-col">
-      <p className={`font-bold tracking-widest ${tv ? "text-2xl" : "text-sm"}`}>
-        {phase.matchupIndex + 1} / {phase.matchupTotal}
-      </p>
-      <h2 className={`mt-2 max-w-6xl font-display leading-none ${tv ? "tv-prompt" : "text-3xl sm:text-6xl"}`}>
-        {matchup.prompt}
-      </h2>
-      {phase.name === "reveal" && matchup.unanimous ? (
-        tv ? (
-          <div className="mt-3 w-fit -rotate-3 rounded-3xl bg-ink px-5 py-2 text-paper press-yellow">
-            <p className="font-display text-4xl leading-none sm:text-5xl">JUST SAY IT</p>
-            <p className="mt-1 text-lg font-bold tracking-widest">DOUBLED</p>
-          </div>
-        ) : (
-          <p className="mt-3 inline-flex w-fit rounded-full bg-ink px-4 py-2 font-display text-xl text-paper">
-            JUST SAY IT — doubled
-          </p>
-        )
-      ) : null}
-      {phase.name === "reveal" && matchup.tie ? (
-        <p className={`mt-3 font-display ${tv ? "text-4xl" : "text-2xl"}`}>Split. Both keep the votes.</p>
-      ) : null}
-      <div className={`mt-4 grid min-h-0 flex-1 gap-4 ${tv ? "grid-cols-2" : "md:grid-cols-2"}`}>
-        <AnswerCard
-          tv={tv}
-          label="A"
-          text={matchup.aText}
-          name={matchup.aName}
-          points={matchup.pointsA}
-          votes={matchup.votesA}
-          total={total}
-          lead={phase.name === "reveal" && matchup.pointsA != null && matchup.pointsB != null && matchup.pointsA > matchup.pointsB}
-        />
-        <AnswerCard
-          tv={tv}
-          label="B"
-          text={matchup.bText}
-          name={matchup.bName}
-          points={matchup.pointsB}
-          votes={matchup.votesB}
-          total={total}
-          lead={phase.name === "reveal" && matchup.pointsA != null && matchup.pointsB != null && matchup.pointsB > matchup.pointsA}
-        />
-      </div>
-    </div>
-  );
-}
-
-function AnswerCard({
-  label,
-  text,
-  name,
-  points,
-  votes,
-  total,
-  lead,
-  tv,
-}: {
-  label: string;
-  text: string;
-  name: string | null;
-  points: number | null;
-  votes: number;
-  total: number;
-  lead: boolean;
-  tv: boolean;
-}) {
-  const width = Math.round((votes / total) * 100);
-  return (
-    <article
-      className={`flex min-h-0 flex-col rounded-3xl bg-paper text-ink press ${tv ? "p-6" : "p-4 sm:p-5"} ${
-        lead ? "ring-4 ring-ink" : ""
-      }`}
-    >
-      <div className="flex items-center justify-between gap-3">
-        <p className={`font-display ${tv ? "text-6xl" : "text-3xl"}`}>{label}</p>
-        {name ? <p className={`font-bold ${tv ? "text-4xl" : "text-lg"}`}>{name}</p> : null}
-      </div>
-      <p
-        className={`font-bold leading-snug ${
-          tv ? "tv-answer mt-3 flex flex-1 items-center" : "mt-3 text-2xl sm:text-4xl"
-        }`}
-      >
-        {text}
-      </p>
-      <div className={`overflow-hidden rounded-full bg-ink/10 ${tv ? "mt-4 h-4" : "mt-4 h-2"}`}>
-        <div className="h-full bg-ink" style={{ width: `${width}%` }} />
-      </div>
-      {points != null ? (
-        <p className={`mt-3 font-display tabular-nums ${tv ? "text-5xl" : "text-3xl"}`}>+{points}</p>
-      ) : null}
-    </article>
-  );
-}
-
-function Scoreboard({
-  room,
-  title,
-  podium = false,
-  tv,
-}: {
-  room: PublicRoom;
-  title: string;
-  podium?: boolean;
-  tv: boolean;
-}) {
-  const ranked = [...room.players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
-  const dense = tv && ranked.length > 4;
-  return (
-    <div className="rise flex min-h-0 flex-1 flex-col">
-      <h2 className={`font-display leading-none ${tv ? "text-7xl" : "text-5xl sm:text-7xl"}`}>{title}</h2>
-      <ol className={`mt-5 grid min-h-0 gap-3 ${tv ? "flex-1 content-start" : ""}`}>
-        {ranked.map((player, index) => (
-          <li
-            key={player.id}
-            className={`flex items-center justify-between rounded-2xl ${
-              tv ? (dense ? "px-6 py-3" : "px-8 py-5") : "px-4 py-3"
-            } ${podium && index === 0 ? "bg-yellow text-on-yellow" : "bg-paper text-ink"}`}
-          >
-            <span
-              className={`font-display ${
-                tv ? (dense ? "text-3xl" : podium && index === 0 ? "text-6xl" : "text-5xl") : "text-2xl"
-              }`}
-            >
-              {index + 1} {player.name}
-            </span>
-            <span
-              className={`font-display tabular-nums ${
-                tv ? (dense ? "text-3xl" : podium && index === 0 ? "text-6xl" : "text-5xl") : "text-2xl"
-              }`}
-            >
-              {player.score}
-            </span>
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}
-
-function RoundThree({ tv }: { tv: boolean }) {
-  return (
-    <div className="rise flex flex-1 flex-col justify-center">
-      <p className={`font-bold tracking-widest ${tv ? "text-2xl" : "text-sm"}`}>ROUND 3</p>
-      <h2 className={`mt-2 font-display leading-none ${tv ? "tv-hero" : "text-5xl sm:text-8xl"}`}>Purple.</h2>
-      <p className={`mt-5 max-w-5xl font-bold ${tv ? "text-5xl" : "text-xl sm:text-2xl"}`}>
-        The purple round is finished. The podium is next.
-      </p>
-    </div>
-  );
-}
-
-function PlayerRow({
-  players,
-  lobby,
-  host,
-  tv,
-  onKick,
-}: {
-  players: PublicPlayer[];
-  lobby: boolean;
-  host: boolean;
-  tv: boolean;
-  onKick: (id: string) => void;
-}) {
-  if (players.length === 0) {
-    return <p className={`font-bold opacity-80 ${tv ? "mt-4 text-2xl" : "mt-6"}`}>Waiting for phones.</p>;
-  }
-  return (
-    <ul className={`flex flex-wrap gap-2 ${tv ? "mt-4" : "mt-4"}`}>
-      {players.map((player) => (
-        <li
-          key={player.id}
-          className={`flex items-center gap-2 rounded-full bg-paper font-bold text-ink ${
-            tv ? "py-3 pr-4 pl-5 text-3xl" : "py-2 pr-2 pl-3"
-          } ${player.connected ? "" : "opacity-50"}`}
-        >
-          {player.ready ? (
-            <Check className={tv ? "size-6" : "size-4"} aria-hidden />
-          ) : (
-            <span className={`rounded-full bg-ink/30 ${tv ? "size-3" : "size-2"}`} />
-          )}
-          <span>{player.name}</span>
-          <span className="tabular-nums">{player.score}</span>
-          {host && lobby ? (
-            <button
-              type="button"
-              aria-label={`Remove ${player.name}`}
-              onClick={() => onKick(player.id)}
-              className={`grid place-items-center rounded-full bg-ink text-paper ${tv ? "size-10" : "size-8"}`}
-            >
-              <X className={tv ? "size-5" : "size-4"} />
-            </button>
-          ) : null}
-        </li>
-      ))}
-    </ul>
   );
 }

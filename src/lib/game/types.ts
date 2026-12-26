@@ -67,6 +67,8 @@ export interface PublicMatchup {
   bName: string | null;
   votesA: number;
   votesB: number;
+  votersA?: string[];
+  votersB?: string[];
   pointsA: number | null;
   pointsB: number | null;
   unanimous: boolean;

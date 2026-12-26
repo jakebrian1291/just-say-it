@@ -1,32 +1,43 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { hostBeatKey, hostScript, pickHostVoice, resetHostLinesForTest } from "./host-voice.ts";
+import { hostBeatKey, hostJoinLine, hostScript, pickHostVoice } from "./host-voice.ts";
 import type { PublicRoom } from "./types.ts";
 
-function room(partial: Partial<PublicRoom> & Pick<PublicRoom, "phase">): PublicRoom {
+function room(overrides: Partial<PublicRoom> = {}): PublicRoom {
   return {
     code: "ABCD",
     accent: "yellow",
+    phase: { name: "lobby" },
     players: [
-      { id: "a", name: "Alex", score: 400, connected: true, ready: false },
-      { id: "b", name: "Sam", score: 1200, connected: true, ready: false },
+      { id: "p1", name: "Alex", score: 800, connected: true, ready: true },
+      { id: "p2", name: "Sam", score: 1200, connected: true, ready: true },
     ],
-    round: { title: "Round 1", kicker: "Yellow", detail: "Four prompts each.", pointsPerVote: 100, accent: "yellow" },
+    round: {
+      title: "Round 1",
+      kicker: "YELLOW",
+      detail: "Four prompts. 100 points per vote.",
+      pointsPerVote: 100,
+      accent: "yellow",
+    },
     matchup: null,
-    ...partial,
+    ...overrides,
   };
 }
 
 describe("host voice", () => {
-  it("reads the prompt and both answers on a vote", () => {
-    resetHostLinesForTest();
+  it("welcomes players by name in classic Schmitty style", () => {
+    const line = hostJoinLine("Heather", "classic");
+    assert.match(line, /Heather/);
+  });
+
+  it("reads the prompt and both answers on vote", () => {
     const script = hostScript(
       room({
-        phase: { name: "vote", roundIndex: 2, matchupIndex: 0, matchupTotal: 4, endsAt: 1 },
+        phase: { name: "vote", roundIndex: 0, matchupIndex: 0, matchupTotal: 4, endsAt: 1 },
         matchup: {
-          prompt: "The secret clause in a contract signed with a raccoon",
-          aText: "No refunds after midnight snacks",
-          bText: "The raccoon keeps the deposit",
+          prompt: "A terrible Wi-Fi name",
+          aText: "FBI Van 4",
+          bText: "Ask Your Mom",
           aName: null,
           bName: null,
           votesA: 0,
@@ -39,42 +50,44 @@ describe("host voice", () => {
           votedCount: 0,
         },
       }),
+      "classic",
     );
-    assert.equal(script.length, 4);
-    assert.match(script[1] ?? "", /secret clause in a contract signed with a raccoon/);
-    assert.match(script[2] ?? "", /Answer A: No refunds after midnight snacks/);
-    assert.match(script[3] ?? "", /Answer B: The raccoon keeps the deposit/);
+    assert.equal(script[0], "A terrible Wi-Fi name");
+    assert.match(script[1] ?? "", /FBI Van 4/);
+    assert.match(script[2] ?? "", /Ask Your Mom/);
   });
 
-  it("calls a unanimous reveal a Just Say It landslide", () => {
-    resetHostLinesForTest();
-    const script = hostScript(
-      room({
-        phase: { name: "reveal", roundIndex: 0, matchupIndex: 1, matchupTotal: 4, endsAt: 1 },
-        matchup: {
-          prompt: "A slogan",
-          aText: "A",
-          bText: "B",
-          aName: "Alex",
-          bName: "Sam",
-          votesA: 2,
-          votesB: 0,
-          pointsA: 400,
-          pointsB: 0,
-          unanimous: true,
-          tie: false,
-          voterTotal: 2,
-          votedCount: 2,
-        },
-      }),
-    );
-    assert.match(script[0] ?? "", /LANDSLIDE/);
-    assert.match(script[0] ?? "", /Just Say It/);
+  it("celebrates a unanimous Just Say It sweep in both classic and bombastic personas", () => {
+    const sweepRoom = room({
+      phase: { name: "reveal", roundIndex: 0, matchupIndex: 1, matchupTotal: 4, endsAt: 1 },
+      matchup: {
+        prompt: "A slogan",
+        aText: "A",
+        bText: "B",
+        aName: "Alex",
+        bName: "Sam",
+        votesA: 2,
+        votesB: 0,
+        pointsA: 400,
+        pointsB: 0,
+        unanimous: true,
+        tie: false,
+        voterTotal: 2,
+        votedCount: 2,
+      },
+    });
+    const classic = hostScript(sweepRoom, "classic");
+    assert.match(classic[0] ?? "", /JUST SAY IT/);
+    assert.match(classic[0] ?? "", /400/);
+
+    const bombastic = hostScript(sweepRoom, "bombastic");
+    assert.match(bombastic[0] ?? "", /LANDSLIDE/);
+    assert.match(bombastic[0] ?? "", /Just Say It/);
   });
 
   it("names the podium winner", () => {
-    const script = hostScript(room({ phase: { name: "final" } }));
-    assert.match(script[0] ?? "", /Sam wins Just Say It/);
+    const script = hostScript(room({ phase: { name: "final" } }), "classic");
+    assert.match(script[0] ?? "", /Sam wins Just Say It|Crown Sam/);
     assert.match(script[0] ?? "", /1200/);
   });
 

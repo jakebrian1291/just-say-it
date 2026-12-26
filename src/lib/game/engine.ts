@@ -483,6 +483,16 @@ export function project(
       bName: showNames ? playerName(state, matchup.b.playerId) : null,
       votesA: counts.votesA,
       votesB: counts.votesB,
+      votersA: showNames
+        ? Object.entries(matchup.votes)
+            .filter(([, side]) => side === "a")
+            .map(([pid]) => playerName(state, pid))
+        : [],
+      votersB: showNames
+        ? Object.entries(matchup.votes)
+            .filter(([, side]) => side === "b")
+            .map(([pid]) => playerName(state, pid))
+        : [],
       pointsA: showNames ? matchup.pointsA : null,
       pointsB: showNames ? matchup.pointsB : null,
       unanimous: counts.unanimous,
