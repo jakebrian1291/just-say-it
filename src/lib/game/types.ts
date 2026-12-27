@@ -53,6 +53,8 @@ export interface GameState {
   players: Player[];
   rounds: RoundState[];
   usedPrompts: string[];
+  /** Mature mode: edgier adult prompts. Default off. Set by the VIP in the lobby. */
+  mature?: boolean;
 }
 
 export interface Secrets {
@@ -108,6 +110,7 @@ export type PublicPhase =
 
 export interface PublicRoom {
   code: string;
+  mature: boolean;
   accent: Accent;
   phase: PublicPhase;
   players: PublicPlayer[];
@@ -142,6 +145,7 @@ export type RoomAction =
   | { type: "vote"; code: string; token: string; side: "a" | "b" }
   | { type: "advance"; code: string; token: string }
   | { type: "openVotes"; code: string; token: string; roundIndex: number; matchupIndex: number }
-  | { type: "rematch"; code: string; token: string };
+  | { type: "rematch"; code: string; token: string }
+  | { type: "mature"; code: string; token: string; mature: boolean };
 
 export type SyncInput = { code: string; token: string; as: "host" | "player" | "audience" };

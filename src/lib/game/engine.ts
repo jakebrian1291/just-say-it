@@ -6,6 +6,9 @@ import {
   PROMPTS_PER_PLAYER,
   HOUSE_ID,
   HOUSE_NAME,
+  MATURE_PROMPTS,
+  MATURE_ROUND_THREE_TEMPLATES,
+  MATURE_SAFETY_QUIPS,
   ROUND_THREE,
   ROUND_THREE_PROMPTS,
   ROUND_THREE_TEMPLATES,
@@ -129,12 +132,13 @@ function orderMatchups(items: Matchup[]): Matchup[] {
   return ordered;
 }
 
-function promptPool(roundIndex: number): string[] {
+function promptPool(state: GameState, roundIndex: number): string[] {
+  if (state.mature) return MATURE_PROMPTS;
   return roundIndex >= 2 ? ROUND_THREE_PROMPTS : PROMPTS;
 }
 
 function takePrompts(state: GameState, count: number, roundIndex: number): string[] {
-  const source = promptPool(roundIndex);
+  const source = promptPool(state, roundIndex);
   let pool = source.filter((prompt) => !state.usedPrompts.includes(prompt));
   if (pool.length < count) pool = [...source];
   const picked = shuffle(pool).slice(0, count);
@@ -153,12 +157,12 @@ function writingMs(state: GameState, roundIndex: number) {
   return Math.round((WRITE_MS * n) / PROMPTS_PER_PLAYER);
 }
 
-function blankMatchup(id: string, prompt: string, a: string, b: string): Matchup {
+function blankMatchup(state: GameState, id: string, prompt: string, a: string, b: string): Matchup {
   return {
     id,
     prompt,
-    a: { playerId: a, text: a === HOUSE_ID ? houseAnswer() : "" },
-    b: { playerId: b, text: b === HOUSE_ID ? houseAnswer() : "" },
+    a: { playerId: a, text: a === HOUSE_ID ? houseAnswerFor(state) : "" },
+    b: { playerId: b, text: b === HOUSE_ID ? houseAnswerFor(state) : "" },
     votes: {},
     scored: false,
     pointsA: 0,
@@ -168,6 +172,11 @@ function blankMatchup(id: string, prompt: string, a: string, b: string): Matchup
 
 function houseAnswer() {
   return SAFETY_QUIPS[Math.floor(Math.random() * SAFETY_QUIPS.length)] ?? "A very confident pigeon";
+}
+
+function houseAnswerFor(state: GameState) {
+  const pool = state.mature ? MATURE_SAFETY_QUIPS : SAFETY_QUIPS;
+  return pool[Math.floor(Math.random() * pool.length)] ?? houseAnswer();
 }
 
 /**
@@ -189,15 +198,16 @@ function dealPersonalizedRound(state: GameState, roundIndex: number): Matchup[] 
       let a = authors[i] ?? "";
       let b = authors[i + 1] ?? "";
       if (Math.random() < 0.5) [a, b] = [b, a];
-      matchups.push(blankMatchup(`r${roundIndex}m${matchups.length}`, prompt, a, b));
+      matchups.push(blankMatchup(state, `r${roundIndex}m${matchups.length}`, prompt, a, b));
     }
   }
   return matchups;
 }
 
 function takeTemplates(state: GameState, count: number): string[] {
-  let pool = ROUND_THREE_TEMPLATES.filter((prompt) => !state.usedPrompts.includes(prompt));
-  if (pool.length < count) pool = [...ROUND_THREE_TEMPLATES];
+  const source = state.mature ? MATURE_ROUND_THREE_TEMPLATES : ROUND_THREE_TEMPLATES;
+  let pool = source.filter((prompt) => !state.usedPrompts.includes(prompt));
+  if (pool.length < count) pool = [...source];
   const picked = shuffle(pool).slice(0, count);
   for (const prompt of picked) state.usedPrompts.push(prompt);
   return picked;
@@ -254,6 +264,12 @@ export function applyKick(state: GameState, playerId: string): Result {
   const next = state.players.filter((player) => player.id !== playerId);
   if (next.length === state.players.length) return { ok: false, message: "That player isn't here." };
   state.players = next;
+  return { ok: true };
+}
+
+export function applyMature(state: GameState, mature: boolean): Result {
+  if (state.phase.name !== "lobby") return { ok: false, message: "Mature mode can only change in the lobby." };
+  state.mature = mature;
   return { ok: true };
 }
 
@@ -659,6 +675,7 @@ export function project(
   return {
     room: {
       code,
+      mature: state.mature === true,
       accent: accentFor(state.phase),
       phase: publicPhase(state),
       players,

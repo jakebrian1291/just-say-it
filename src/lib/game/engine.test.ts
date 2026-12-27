@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { LIVE_ROUNDS, PROMPTS, PROMPTS_PER_PLAYER, ROUND_THREE_PROMPTS } from "./content.ts";
+import { LIVE_ROUNDS, MATURE_PROMPTS, MATURE_ROUND_THREE_TEMPLATES, PROMPTS, PROMPTS_PER_PLAYER, ROUND_THREE_PROMPTS } from "./content.ts";
 import {
   applyAdvance,
   applyLock,
+  applyMature,
   applyOpenVotes,
   applyStart,
   applyVote,
@@ -244,4 +245,50 @@ describe("personalized round 3", () => {
       assert.equal(locked.ok, false);
     });
   }
+});
+
+describe("mature mode", () => {
+  it("defaults off and only the lobby can change it", () => {
+    const state = room(3);
+    assert.equal(state.mature === true, false);
+    assert.equal(applyMature(state, true).ok, true);
+    assert.equal(state.mature, true);
+    applyStart(state, 1_000_000);
+    assert.equal(applyMature(state, false).ok, false);
+    assert.equal(state.mature, true);
+  });
+
+  it("uses mature prompts in every round when mature mode is on", () => {
+    const state = room(4);
+    applyMature(state, true);
+    let now = 1_000_000;
+    applyStart(state, now);
+    const seen = new Set<number>();
+    for (let step = 0; step < 500 && state.phase.name !== "final"; step += 1) {
+      if (state.phase.name === "writing") {
+        seen.add(state.phase.roundIndex);
+        const round = state.rounds[state.phase.roundIndex]!;
+        for (const matchup of round.matchups) {
+          if (state.phase.roundIndex < 2) assert.ok(MATURE_PROMPTS.includes(matchup.prompt), matchup.prompt);
+          else {
+            const ok = MATURE_ROUND_THREE_TEMPLATES.some((template) =>
+              state.players.some((player) => matchup.prompt === template.replaceAll("{name}", player.name)),
+            );
+            assert.ok(ok, matchup.prompt);
+          }
+        }
+        for (const player of state.players) {
+          const entries = inbox(state, player.id).map((card) => ({ matchupId: card.matchupId, text: "ok" }));
+          applyLock(state, player.id, entries, now);
+        }
+      }
+      if (state.phase.name === "vote" && state.phase.votesOpen === false) {
+        applyOpenVotes(state, state.phase.roundIndex, state.phase.matchupIndex, now);
+      }
+      if (!("endsAt" in state.phase)) break;
+      now = state.phase.endsAt;
+      tick(state, now);
+    }
+    assert.deepEqual([...seen].sort(), [0, 1, 2]);
+  });
 });

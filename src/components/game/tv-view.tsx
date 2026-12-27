@@ -337,7 +337,7 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
           <p className={`rounded-full bg-ink/75 px-4 py-1 font-bold text-paper backdrop-blur-xs ${tvMode ? "text-xl" : "text-sm"}`}>
             {room.players.length < 2
               ? "Need at least 2 players to start!"
-              : `${room.players.length} players ready · Press Space or Start! (or VIP ${room.players[0]?.name ?? ""} on their phone)`}
+              : `${room.players.length} players ready · Press Space or Start! (or VIP ${room.players[0]?.name ?? ""} on their phone)${room.mature ? " · Mature mode ON" : ""}`}
           </p>
         ) : (
           <p className={`rounded-full bg-ink/70 px-3.5 py-1 font-bold text-paper/95 backdrop-blur-xs ${tvMode ? "text-lg" : "text-xs sm:text-sm"}`}>

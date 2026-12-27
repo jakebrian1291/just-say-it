@@ -8,6 +8,7 @@ import {
   applyDrafts,
   applyKick,
   applyLock,
+  applyMature,
   applyRematch,
   applyStart,
   applyVote,
@@ -113,6 +114,8 @@ function parseAction(input: unknown): RoomAction | null {
         : null;
     case "rematch":
       return { type: "rematch", code, token };
+    case "mature":
+      return typeof record.mature === "boolean" ? { type: "mature", code, token, mature: record.mature } : null;
     default:
       return null;
   }
@@ -381,6 +384,7 @@ async function runAction(action: RoomAction): Promise<ClientResult> {
       return { ok: true };
     }
     if (action.type === "start") return applyStart(room.state, now);
+    if (action.type === "mature") return applyMature(room.state, action.mature);
     if (action.type === "advance") return applyAdvance(room.state, now);
     if (action.type === "openVotes") {
       if (!isHost) return { ok: false, message: "Only the host screen can do that." };

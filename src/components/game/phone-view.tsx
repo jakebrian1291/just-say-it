@@ -7,7 +7,7 @@ import { StudioStage, type StudioTheme } from "@/components/game/studio-stage";
 import { usePhaseChime } from "@/components/game/use-chime";
 import { useRoom } from "@/components/game/use-room";
 import { AVATAR_COUNT, QuipAvatar, avatarIndexFor } from "@/lib/game/avatars";
-import { ANSWER_MAX, SAFETY_QUIPS, answerLength, cleanName, limitAnswerInput } from "@/lib/game/content";
+import { ANSWER_MAX, MATURE_SAFETY_QUIPS, SAFETY_QUIPS, answerLength, cleanName, limitAnswerInput } from "@/lib/game/content";
 import { playUiClick, primeAudio } from "@/lib/game/sfx";
 import { nameKey, newToken, playerKey } from "@/lib/game/session";
 import type { PublicRoom, YouView } from "@/lib/game/types";
@@ -310,7 +310,7 @@ function Controller({
             </div>
           ) : null}
           {room.phase.name === "writing" ? (
-            <Writer code={code} token={token} you={you} run={run} />
+            <Writer code={code} token={token} you={you} run={run} mature={room.mature} />
           ) : null}
           {(room.phase.name === "vote" || room.phase.name === "reveal") && room.matchup ? (
             <VotePad code={code} token={token} room={room} you={you} run={run} />
@@ -407,6 +407,36 @@ function Waiting({
           <CharacterPicker value={myAvatar} onPick={(avatar) => void pickAvatar(avatar)} size={38} />
         </div>
       ) : null}
+      <div className="qp-card mt-3 rounded-3xl p-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold tracking-widest text-electric">MATURE MODE</p>
+            <p className="text-sm font-bold text-ink/70">
+              {room.mature ? "On — edgier adult prompts" : "Off — irreverent, not too wild"}
+            </p>
+          </div>
+          {isVip ? (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={room.mature}
+              onClick={() => {
+                playUiClick();
+                void run({ type: "mature", code, token, mature: !room.mature }).then((res) => {
+                  if (!res.ok) setNote(res.message);
+                });
+              }}
+              className={`qp-btn h-11 min-w-20 rounded-2xl px-4 font-display text-xl ${room.mature ? "bg-coral text-paper" : "bg-paper text-ink"}`}
+            >
+              {room.mature ? "ON" : "OFF"}
+            </button>
+          ) : (
+            <span className={`rounded-2xl px-3 py-1 font-display text-lg ${room.mature ? "bg-coral text-paper" : "bg-paper text-ink"}`}>
+              {room.mature ? "ON" : "OFF"}
+            </span>
+          )}
+        </div>
+      </div>
       <ul className="mt-4 grid gap-2.5">
         {room.players.map((player, index) => (
           <li
@@ -512,11 +542,13 @@ function Writer({
   token,
   you,
   run,
+  mature = false,
 }: {
   code: string;
   token: string;
   you: YouView;
   run: ReturnType<typeof useRoom>["run"];
+  mature?: boolean;
 }) {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
@@ -550,7 +582,7 @@ function Writer({
   const [safetyChoices, setSafetyChoices] = useState<string[]>([]);
   function offerSafetyQuips(matchupId: string) {
     playUiClick();
-    const pool = [...SAFETY_QUIPS];
+    const pool = [...(mature ? MATURE_SAFETY_QUIPS : SAFETY_QUIPS)];
     for (let i = pool.length - 1; i > 0; i -= 1) {
       const j = Math.floor(Math.random() * (i + 1));
       [pool[i], pool[j]] = [pool[j]!, pool[i]!];

@@ -5,6 +5,7 @@ import type { PublicRoom } from "./types.ts";
 
 function room(overrides: Partial<PublicRoom> = {}): PublicRoom {
   return {
+    mature: false,
     code: "ABCD",
     accent: "yellow",
     phase: { name: "lobby" },
