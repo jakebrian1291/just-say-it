@@ -1,4 +1,7 @@
 import type { CSSProperties } from "react";
+import type { PublicPlayer } from "@/lib/game/types";
+
+export const AVATAR_COUNT = 8;
 
 export type AvatarMood = "idle" | "happy" | "hyped" | "shocked" | "winner" | "chomp";
 
@@ -201,4 +204,9 @@ export function QuipAvatar({
       )}
     </svg>
   );
+}
+
+/** Character index for a player: their pick, otherwise the automatic one by join order. */
+export function avatarIndexFor(player: Pick<PublicPlayer, "avatar"> | null | undefined, fallback: number): number {
+  return player && typeof player.avatar === "number" ? player.avatar : fallback;
 }

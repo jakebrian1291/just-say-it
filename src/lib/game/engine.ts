@@ -1,5 +1,4 @@
 import {
-  ANSWER_MAX,
   LIVE_ROUNDS,
   MAX_PLAYERS,
   MIN_PLAYERS,
@@ -24,8 +23,18 @@ import type {
 } from "./types.ts";
 
 const INTRO_MS = 4200;
-const WRITE_MS = 80_000;
+const WRITE_MS = 110_000; // 80s + 30s extra submission time
 const VOTE_MS = 18_000;
+/** Longest the game waits for the host to finish reading before voting opens anyway. */
+export const READ_FALLBACK_MS = 35_000;
+
+function readingPhase(roundIndex: number, matchupIndex: number, now: number): Phase {
+  return { name: "vote", roundIndex, matchupIndex, endsAt: now + READ_FALLBACK_MS, votesOpen: false };
+}
+
+export function votesAreOpen(phase: Phase): boolean {
+  return phase.name === "vote" && phase.votesOpen !== false;
+}
 const REVEAL_MS = 6500;
 const SCORE_MS = 7000;
 const CONNECTED_MS = 10_000;
@@ -222,7 +231,7 @@ function writeEntries(
   for (const entry of entries) {
     const matchup = round.matchups.find((item) => item.id === entry.matchupId);
     if (!matchup) continue;
-    const text = cleanAnswer(entry.text).slice(0, ANSWER_MAX);
+    const text = cleanAnswer(entry.text);
     if (matchup.a.playerId === playerId) matchup.a.text = text;
     else if (matchup.b.playerId === playerId) matchup.b.text = text;
   }
@@ -292,8 +301,28 @@ export function tally(state: GameState, matchup: Matchup) {
   };
 }
 
+/** The host screen reports it has shown and finished reading both answers. */
+export function applyOpenVotes(
+  state: GameState,
+  roundIndex: number,
+  matchupIndex: number,
+  now: number,
+): Result {
+  const phase = state.phase;
+  if (phase.name !== "vote") return { ok: true };
+  if (phase.roundIndex !== roundIndex || phase.matchupIndex !== matchupIndex) return { ok: true };
+  if (phase.votesOpen === false) {
+    phase.votesOpen = true;
+    phase.endsAt = now + VOTE_MS;
+  }
+  return { ok: true };
+}
+
 export function applyVote(state: GameState, playerId: string, side: "a" | "b", now: number): Result {
   if (state.phase.name !== "vote") return { ok: false, message: "Voting just closed." };
+  if (state.phase.votesOpen === false) {
+    return { ok: false, message: "Hold on — voting opens after the host reads both answers." };
+  }
   const matchup = currentMatchup(state);
   if (!matchup) return { ok: false, message: "Nothing to vote on." };
   const voters = eligibleVoterIds(state, matchup);
@@ -356,8 +385,15 @@ function advanceOne(state: GameState, now: number): boolean {
     const total = state.rounds[phase.roundIndex]?.matchups.length ?? 0;
     state.phase =
       total > 0
-        ? { name: "vote", roundIndex: phase.roundIndex, matchupIndex: 0, endsAt: now + VOTE_MS }
+        ? readingPhase(phase.roundIndex, 0, now)
         : { name: "score", roundIndex: phase.roundIndex, endsAt: now + SCORE_MS };
+    return true;
+  }
+  if (phase.name === "vote" && phase.votesOpen === false) {
+    // Host never reported finishing the read (muted, blocked, failed, or gone):
+    // open voting now and start the voting clock.
+    phase.votesOpen = true;
+    phase.endsAt = now + VOTE_MS;
     return true;
   }
   if (phase.name === "vote") {
@@ -375,7 +411,7 @@ function advanceOne(state: GameState, now: number): boolean {
     const next = phase.matchupIndex + 1;
     state.phase =
       next < total
-        ? { name: "vote", roundIndex: phase.roundIndex, matchupIndex: next, endsAt: now + VOTE_MS }
+        ? readingPhase(phase.roundIndex, next, now)
         : { name: "score", roundIndex: phase.roundIndex, endsAt: now + SCORE_MS };
     return true;
   }
@@ -482,6 +518,7 @@ export function project(
     }
   }
   const players: PublicPlayer[] = state.players.map((player) => ({
+    ...(typeof player.avatar === "number" ? { avatar: player.avatar } : {}),
     id: player.id,
     name: player.name,
     score: player.score,
@@ -530,14 +567,18 @@ export function project(
           : null
       : null;
   const voters = matchup ? eligibleVoterIds(state, matchup) : [];
-  const canVote = state.phase.name === "vote" && !!viewer.playerId && voters.includes(viewer.playerId);
+  const canVote = votesAreOpen(state.phase) && !!viewer.playerId && voters.includes(viewer.playerId);
   const you: YouView = {
     role: viewer.role,
     playerId: viewer.playerId,
     hostMismatch: viewer.hostMismatch,
     prompts: viewer.playerId ? inbox(state, viewer.playerId) : [],
     canVote,
-    sittingOut: state.phase.name === "vote" && viewer.role === "player" && !canVote,
+    sittingOut:
+      state.phase.name === "vote" &&
+      viewer.role === "player" &&
+      !!viewer.playerId &&
+      !voters.includes(viewer.playerId),
     yourSide: state.phase.name === "vote" || state.phase.name === "reveal" ? yourSide : null,
     yourVote:
       canVote && viewer.playerId && matchup ? (matchup.votes[viewer.playerId] ?? null) : null,

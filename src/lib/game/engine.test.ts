@@ -4,6 +4,7 @@ import { LIVE_ROUNDS, PROMPTS, PROMPTS_PER_PLAYER, ROUND_THREE_PROMPTS } from ".
 import {
   applyAdvance,
   applyLock,
+  applyOpenVotes,
   applyStart,
   applyVote,
   buildPairs,
@@ -93,6 +94,9 @@ describe("full show", () => {
         }
       }
       if (state.phase.name === "vote") {
+        if (state.phase.votesOpen === false) {
+          applyOpenVotes(state, state.phase.roundIndex, state.phase.matchupIndex, now);
+        }
         const matchup = currentMatchup(state);
         assert.ok(matchup);
         for (const id of eligibleVoterIds(state, matchup)) {
@@ -143,6 +147,7 @@ describe("voting closes early", () => {
       tick(state, now);
     }
     assert.equal(state.phase.name, "vote");
+    if (state.phase.name === "vote") applyOpenVotes(state, state.phase.roundIndex, state.phase.matchupIndex, now);
     return { state, now };
   }
 

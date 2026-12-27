@@ -20,11 +20,20 @@ import { useGameAudio } from "@/components/game/use-chime";
 import { useHostVoice } from "@/components/game/use-host-voice";
 import { useRoom } from "@/components/game/use-room";
 import { useTvMode } from "@/components/game/use-tv-mode";
-import { QuipAvatar, avatarPaletteFor } from "@/lib/game/avatars";
+import { QuipAvatar, avatarIndexFor, avatarPaletteFor } from "@/lib/game/avatars";
 import { LIVE_ROUNDS } from "@/lib/game/content";
-import type { HostPersona } from "@/lib/game/host-voice";
+import { hostBeatKey, type HostPersona } from "@/lib/game/host-voice";
 import { playChomp, playScoreTick, playUiClick, primeAudio } from "@/lib/game/sfx";
 import type { PublicMatchup, PublicPhase, PublicPlayer, PublicRoom } from "@/lib/game/types";
+
+/** Answers must be visible at least this long before voting opens. */
+const MIN_ANSWER_SHOW_MS = 3000;
+
+/** Muted host: give players time to read the prompt and both answers themselves. */
+function mutedReadMs(matchup: PublicMatchup | null): number {
+  const chars = matchup ? matchup.prompt.length + matchup.aText.length + matchup.bText.length : 80;
+  return Math.min(18_000, Math.max(7_000, 3_000 + chars * 60));
+}
 
 export function TvScreen({ code, token }: { code: string; token: string | null }) {
   const as = token ? "host" : "audience";
@@ -51,8 +60,12 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
   const remaining = room ? endsAtOf(room.phase) : null;
   const clock = remaining == null ? null : Math.max(0, remaining - now);
 
-  const { voiceOn, toggleVoice, persona, togglePersona, currentLine, speaking, needsAudioUnlock, unlockAudio } = useHostVoice(room, clock);
-  const { musicOn, toggleMusic, sfxOn, toggleSfx } = useGameAudio(room, clock, speaking);
+  const { voiceOn, toggleVoice, persona, togglePersona, currentLine, speaking, needsAudioUnlock, unlockAudio, scriptDone } =
+    useHostVoice(room, clock);
+  // While the host is still reading the answers, voting is locked and its clock hasn't started.
+  const readingAnswers = room?.phase.name === "vote" && room.phase.votesOpen === false;
+  const shownClock = readingAnswers ? null : clock;
+  const { musicOn, toggleMusic, sfxOn, toggleSfx } = useGameAudio(room, shownClock, speaking);
 
   const voiceToggleRef = useRef(toggleVoice);
   voiceToggleRef.current = toggleVoice;
@@ -75,6 +88,35 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
     setResetArmed(false);
   }
   primaryRef.current = primary;
+
+  // Tell the server voting may open once both answers are on screen and the host
+  // has finished reading them aloud. Muted host: give everyone time to read them.
+  // Audio blocked or speech stuck: the server opens voting after its fallback wait.
+  const votePhase = room?.phase.name === "vote" ? room.phase : null;
+  const readingKey =
+    votePhase && votePhase.votesOpen === false
+      ? `${votePhase.roundIndex}:${votePhase.matchupIndex}`
+      : "";
+  const isHostScreen = you?.role === "host";
+  const readingSince = useRef<{ key: string; at: number }>({ key: "", at: 0 });
+  useEffect(() => {
+    if (!readingKey || !token || !isHostScreen || !votePhase || !room) return;
+    if (readingSince.current.key !== readingKey) readingSince.current = { key: readingKey, at: Date.now() };
+    const status = scriptDone && scriptDone.beat === hostBeatKey(room) ? scriptDone.status : null;
+    if (!status || status === "blocked") return;
+    const elapsed = Date.now() - readingSince.current.at;
+    const wait =
+      status === "muted"
+        ? Math.max(0, mutedReadMs(room.matchup) - elapsed)
+        : Math.max(0, MIN_ANSWER_SHOW_MS - elapsed);
+    const roundIndex = votePhase.roundIndex;
+    const matchupIndex = votePhase.matchupIndex;
+    const timer = window.setTimeout(() => {
+      void roomApi.run({ type: "openVotes", code, token, roundIndex, matchupIndex });
+    }, wait);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readingKey, scriptDone, isHostScreen, token, code]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -155,7 +197,7 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <TimerChip ms={clock} tv={tvMode} />
+          <TimerChip ms={shownClock} tv={tvMode} />
           <AudioToggleBtn
             on={musicOn}
             label={musicOn ? "Music" : "Music Off"}
@@ -420,7 +462,7 @@ function LobbyStage({
                   ) : null}
                   <QuipAvatar
                     seed={player.id}
-                    index={index}
+                    index={avatarIndexFor(player, index)}
                     size={tv ? 76 : 58}
                     mood="happy"
                     className="qp-avatar-bob"
@@ -498,7 +540,7 @@ function WritingStage({ players, tv }: { players: PublicPlayer[]; tv: boolean })
           >
             <QuipAvatar
               seed={player.id}
-              index={index}
+              index={avatarIndexFor(player, index)}
               size={tv ? 82 : 62}
               mood={player.ready ? "hyped" : "idle"}
               className={player.ready ? "qp-avatar-bob" : ""}
@@ -562,7 +604,9 @@ function MatchupStage({
                 : matchup.tie
                   ? "DEAD TIE!"
                   : "VOTES COUNTED!"
-              : `${matchup.votedCount} / ${matchup.voterTotal} VOTED`}
+              : phase.name === "vote" && phase.votesOpen === false
+                ? "HOST IS READING…"
+                : `${matchup.votedCount} / ${matchup.voterTotal} VOTED`}
           </span>
         </div>
         <h2 className={`mt-1 font-display leading-tight text-ink ${tv ? "tv-prompt" : "text-2xl sm:text-4xl"}`}>
@@ -730,7 +774,7 @@ function AnswerCard({
             <div ref={authorRef} className={`grid place-items-center ${chomping ? "qp-chomp" : ""}`}>
               <QuipAvatar
                 seed={author}
-                index={authorIdx}
+                index={avatarIndexFor(authorPlayer ?? (authorIdx != null ? players[authorIdx] : null), authorIdx ?? 0)}
                 size={tv ? 46 : 36}
                 mood={chomping ? "chomp" : winner || earned > 0 ? "hyped" : "shocked"}
               />
@@ -752,8 +796,12 @@ function AnswerCard({
 
       {/* Main Answer Text */}
       <div className="my-auto py-3 text-center">
-        <p className={`font-display leading-tight text-ink ${tv ? "tv-answer" : "text-2xl sm:text-4xl"}`}>
-          “{text}”
+        <p
+          className={`qp-answer-text font-display leading-tight text-ink [overflow-wrap:anywhere] ${
+            tv ? "tv-answer" : "text-4xl sm:text-6xl"
+          }`}
+        >
+          {text}
         </p>
       </div>
 
@@ -777,7 +825,7 @@ function AnswerCard({
                     }`}
                     style={{ animationDelay: `${160 + idx * 140}ms` }}
                   >
-                    <QuipAvatar seed={voterName} index={pIdx >= 0 ? pIdx : idx} size={tv ? 32 : 24} mood="happy" />
+                    <QuipAvatar seed={voterName} index={avatarIndexFor(pIdx >= 0 ? players[pIdx] : null, pIdx >= 0 ? pIdx : idx)} size={tv ? 32 : 24} mood="happy" />
                     {voterName}
                   </span>
                 );
@@ -863,7 +911,7 @@ function ScoreboardStage({ room, title, tv }: { room: PublicRoom; title: string;
             {row.map((player) => {
               const index = ranked.indexOf(player);
               const origIdx = room.players.findIndex((p) => p.id === player.id);
-              const palette = avatarPaletteFor(player.id, origIdx >= 0 ? origIdx : index);
+              const palette = avatarPaletteFor(player.id, avatarIndexFor(player, origIdx >= 0 ? origIdx : index));
               const isLeader = index === 0;
               const delta = player.roundDelta ?? 0;
 
@@ -894,7 +942,7 @@ function ScoreboardStage({ room, title, tv }: { room: PublicRoom; title: string;
                     <div className="qp-leader-medal">
                       <QuipAvatar
                         seed={player.id}
-                        index={origIdx >= 0 ? origIdx : index}
+                        index={avatarIndexFor(player, origIdx >= 0 ? origIdx : index)}
                         size={160}
                         mood={isLeader ? "winner" : "happy"}
                         className="qp-leader-avatar"
@@ -951,7 +999,7 @@ function FinaleStage({ room, tv }: { room: PublicRoom; tv: boolean }) {
           <div className="mt-3 flex items-center gap-5">
             <QuipAvatar
               seed={champ.id}
-              index={champIdx >= 0 ? champIdx : 0}
+              index={avatarIndexFor(champ, champIdx >= 0 ? champIdx : 0)}
               size={tv ? 116 : 88}
               mood="winner"
               className="qp-avatar-bob"
@@ -979,7 +1027,7 @@ function FinaleStage({ room, tv }: { room: PublicRoom; tv: boolean }) {
               >
                 <span className="flex items-center gap-2.5">
                   <span className="font-display text-xl">#{idx + 2}</span>
-                  <QuipAvatar seed={player.id} index={origIdx >= 0 ? origIdx : idx + 1} size={36} mood="happy" />
+                  <QuipAvatar seed={player.id} index={avatarIndexFor(player, origIdx >= 0 ? origIdx : idx + 1)} size={36} mood="happy" />
                   <span className="font-display text-xl">{player.name}</span>
                 </span>
                 <span className="font-display text-xl tabular-nums">{player.score}</span>

@@ -4,6 +4,7 @@ import { ROOM_ALPHABET, cleanCode, cleanName } from "./content.ts";
 import {
   applyAddPlayer,
   applyAdvance,
+  applyOpenVotes,
   applyDrafts,
   applyKick,
   applyLock,
@@ -61,10 +62,15 @@ function parseEntries(raw: unknown): Entry[] | null {
     if (!item || typeof item !== "object") return null;
     const record = item as { matchupId?: unknown; text?: unknown };
     if (typeof record.matchupId !== "string" || record.matchupId.length > 40) return null;
-    if (typeof record.text !== "string" || record.text.length > 200) return null;
-    entries.push({ matchupId: record.matchupId, text: record.text });
+    if (typeof record.text !== "string") return null;
+    // Over-long pastes are accepted and cut to ANSWER_MAX by cleanAnswer.
+    entries.push({ matchupId: record.matchupId, text: record.text.slice(0, 4000) });
   }
   return entries;
+}
+
+function validAvatar(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value < 8;
 }
 
 function parseAction(input: unknown): RoomAction | null {
@@ -75,7 +81,17 @@ function parseAction(input: unknown): RoomAction | null {
   if (!code || !TOKEN.test(token)) return null;
   switch (record.type) {
     case "join":
-      return typeof record.name === "string" ? { type: "join", code, token, name: record.name } : null;
+      return typeof record.name === "string"
+        ? {
+            type: "join",
+            code,
+            token,
+            name: record.name,
+            ...(validAvatar(record.avatar) ? { avatar: record.avatar } : {}),
+          }
+        : null;
+    case "avatar":
+      return validAvatar(record.avatar) ? { type: "avatar", code, token, avatar: record.avatar } : null;
     case "kick":
       return typeof record.playerId === "string" && record.playerId.length < 40
         ? { type: "kick", code, token, playerId: record.playerId }
@@ -91,6 +107,10 @@ function parseAction(input: unknown): RoomAction | null {
       return record.side === "a" || record.side === "b" ? { type: "vote", code, token, side: record.side } : null;
     case "advance":
       return { type: "advance", code, token };
+    case "openVotes":
+      return typeof record.roundIndex === "number" && typeof record.matchupIndex === "number"
+        ? { type: "openVotes", code, token, roundIndex: record.roundIndex, matchupIndex: record.matchupIndex }
+        : null;
     case "rematch":
       return { type: "rematch", code, token };
     default:
@@ -312,10 +332,22 @@ async function runAction(action: RoomAction): Promise<ClientResult> {
         score: 0,
         joinedAt: now,
         writingLocked: false,
+        ...(action.avatar !== undefined ? { avatar: action.avatar } : {}),
       };
       const added = applyAddPlayer(room.state, player);
       if (!added.ok) return added;
       room.secrets.tokens[action.token] = player.id;
+      return { ok: true };
+    });
+  }
+
+  if (action.type === "avatar") {
+    return commit(action.code, action.token, "player", (room) => {
+      const playerId = room.secrets.tokens[action.token];
+      const player = room.state.players.find((item) => item.id === playerId);
+      if (!player) return { ok: false, message: "You're not in this room.", rejoin: true };
+      if (room.state.phase.name !== "lobby") return { ok: false, message: "Characters can only change in the lobby." };
+      player.avatar = action.avatar;
       return { ok: true };
     });
   }
@@ -350,6 +382,10 @@ async function runAction(action: RoomAction): Promise<ClientResult> {
     }
     if (action.type === "start") return applyStart(room.state, now);
     if (action.type === "advance") return applyAdvance(room.state, now);
+    if (action.type === "openVotes") {
+      if (!isHost) return { ok: false, message: "Only the host screen can do that." };
+      return applyOpenVotes(room.state, action.roundIndex, action.matchupIndex, now);
+    }
     return applyRematch(room.state);
   });
 }

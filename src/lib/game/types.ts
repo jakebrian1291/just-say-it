@@ -4,7 +4,14 @@ export type Phase =
   | { name: "lobby" }
   | { name: "intro"; roundIndex: number; endsAt: number }
   | { name: "writing"; roundIndex: number; endsAt: number }
-  | { name: "vote"; roundIndex: number; matchupIndex: number; endsAt: number }
+  | {
+      name: "vote";
+      roundIndex: number;
+      matchupIndex: number;
+      endsAt: number;
+      /** False while the host is still showing/reading the answers; voting is locked until true. */
+      votesOpen?: boolean;
+    }
   | { name: "reveal"; roundIndex: number; matchupIndex: number; endsAt: number }
   | { name: "score"; roundIndex: number; endsAt: number }
   | { name: "round3" }
@@ -16,6 +23,8 @@ export interface Player {
   score: number;
   joinedAt: number;
   writingLocked: boolean;
+  /** Chosen character (0-7). Unset = automatic character by join order. */
+  avatar?: number;
 }
 
 export interface Answer {
@@ -58,6 +67,7 @@ export interface PublicPlayer {
   roundDelta?: number;
   connected: boolean;
   ready: boolean;
+  avatar?: number;
 }
 
 export interface PublicMatchup {
@@ -90,7 +100,7 @@ export type PublicPhase =
   | { name: "lobby" }
   | { name: "intro"; roundIndex: number; endsAt: number }
   | { name: "writing"; roundIndex: number; endsAt: number }
-  | { name: "vote"; roundIndex: number; matchupIndex: number; matchupTotal: number; endsAt: number }
+  | { name: "vote"; roundIndex: number; matchupIndex: number; matchupTotal: number; endsAt: number; votesOpen?: boolean }
   | { name: "reveal"; roundIndex: number; matchupIndex: number; matchupTotal: number; endsAt: number }
   | { name: "score"; roundIndex: number; endsAt: number }
   | { name: "round3" }
@@ -123,13 +133,15 @@ export type ClientResult =
 export type Entry = { matchupId: string; text: string };
 
 export type RoomAction =
-  | { type: "join"; code: string; token: string; name: string }
+  | { type: "join"; code: string; token: string; name: string; avatar?: number }
+  | { type: "avatar"; code: string; token: string; avatar: number }
   | { type: "kick"; code: string; token: string; playerId: string }
   | { type: "start"; code: string; token: string }
   | { type: "drafts"; code: string; token: string; entries: Entry[] }
   | { type: "lock"; code: string; token: string; entries: Entry[] }
   | { type: "vote"; code: string; token: string; side: "a" | "b" }
   | { type: "advance"; code: string; token: string }
+  | { type: "openVotes"; code: string; token: string; roundIndex: number; matchupIndex: number }
   | { type: "rematch"; code: string; token: string };
 
 export type SyncInput = { code: string; token: string; as: "host" | "player" | "audience" };

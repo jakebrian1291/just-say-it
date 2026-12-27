@@ -1,19 +1,60 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Check, Send, Trophy } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, LifeBuoy, Send, Trophy } from "lucide-react";
 import { ACCENT, TimerChip, Wordmark, endsAtOf, useServerNow } from "@/components/game/chrome";
 import { usePhaseChime } from "@/components/game/use-chime";
 import { useRoom } from "@/components/game/use-room";
-import { QuipAvatar } from "@/lib/game/avatars";
-import { ANSWER_MAX, cleanName } from "@/lib/game/content";
+import { AVATAR_COUNT, QuipAvatar, avatarIndexFor } from "@/lib/game/avatars";
+import { ANSWER_MAX, SAFETY_QUIPS, answerLength, cleanName, limitAnswerInput } from "@/lib/game/content";
 import { playUiClick, primeAudio } from "@/lib/game/sfx";
 import { nameKey, newToken, playerKey } from "@/lib/game/session";
 import type { PublicRoom, YouView } from "@/lib/game/types";
+
+function CharacterPicker({
+  value,
+  onPick,
+  disabled = false,
+  size = 44,
+}: {
+  value: number | null;
+  onPick: (index: number) => void;
+  disabled?: boolean;
+  size?: number;
+}) {
+  return (
+    <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Pick your character">
+      {Array.from({ length: AVATAR_COUNT }, (_, index) => {
+        const selected = index === value;
+        return (
+          <button
+            key={index}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            aria-label={`Character ${index + 1}`}
+            disabled={disabled}
+            onClick={() => {
+              playUiClick();
+              onPick(index);
+            }}
+            className={`flex items-center justify-center rounded-2xl border-3 border-ink p-1.5 transition ${
+              selected ? "bg-yellow shadow-[3px_3px_0_0_#0e172a]" : "bg-paper/80"
+            }`}
+          >
+            <QuipAvatar seed={`pick-${index}`} index={index} size={size} mood={selected ? "hyped" : "happy"} />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 export function PhoneScreen({ code }: { code: string }) {
   const [token, setToken] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [name, setName] = useState("");
+  // null = no pick yet; the game then assigns the automatic character by join order.
+  const [avatarPick, setAvatarPick] = useState<number | null>(null);
   const [joinError, setJoinError] = useState("");
   const [joining, setJoining] = useState(false);
 
@@ -46,6 +87,8 @@ export function PhoneScreen({ code }: { code: string }) {
         setName={setName}
         error={joinError}
         joining={joining}
+        avatar={avatarPick}
+        setAvatar={setAvatarPick}
         onJoin={async () => {
           primeAudio();
           playUiClick();
@@ -57,7 +100,7 @@ export function PhoneScreen({ code }: { code: string }) {
           setJoining(true);
           setJoinError("");
           const next = newToken();
-          const res = await roomApi.run({ type: "join", code, token: next, name: cleaned });
+          const res = await roomApi.run({ type: "join", code, token: next, name: cleaned, ...(avatarPick !== null ? { avatar: avatarPick } : {}) });
           setJoining(false);
           if (!res.ok) {
             setJoinError(res.message);
@@ -109,6 +152,8 @@ function JoinForm({
   setName,
   error,
   joining,
+  avatar,
+  setAvatar,
   onJoin,
 }: {
   code: string;
@@ -116,6 +161,8 @@ function JoinForm({
   setName: (value: string) => void;
   error: string;
   joining: boolean;
+  avatar: number | null;
+  setAvatar: (value: number) => void;
   onJoin: () => void;
 }) {
   return (
@@ -130,7 +177,13 @@ function JoinForm({
 
         <div className="qp-card mt-6 flex flex-1 flex-col rounded-3xl p-5">
           <div className="flex items-center gap-3">
-            <QuipAvatar seed={name.trim() || code} size={64} mood="happy" className="qp-avatar-bob" />
+            <QuipAvatar
+              seed={avatar !== null ? `pick-${avatar}` : name.trim() || code}
+              index={avatar ?? undefined}
+              size={64}
+              mood="happy"
+              className="qp-avatar-bob"
+            />
             <div>
               <p className="text-xs font-bold tracking-widest text-electric">JOINING ROOM {code}</p>
               <h1 className="font-display text-3xl leading-none text-ink">Who's playing?</h1>
@@ -157,6 +210,10 @@ function JoinForm({
               placeholder="e.g. Jake"
               className="mt-2 h-14 rounded-2xl border-3 border-ink bg-ink/5 px-4 text-xl font-bold text-ink outline-none focus:bg-yellow/15"
             />
+            <p className="mt-4 text-sm font-bold text-ink/70">Pick your character</p>
+            <div className="mt-2">
+              <CharacterPicker value={avatar} onPick={setAvatar} />
+            </div>
             {error ? <p className="mt-3 font-bold text-coral">{error}</p> : null}
             <button
               type="submit"
@@ -198,6 +255,8 @@ function Controller({
   const now = useServerNow(serverNow, receivedAt);
   const clock = (() => {
     const ends = endsAtOf(room.phase);
+    // Voting clock hasn't started while the host is still reading the answers.
+    if (room.phase.name === "vote" && room.phase.votesOpen === false) return null;
     return ends == null ? null : Math.max(0, ends - now);
   })();
   usePhaseChime(room.phase.name);
@@ -217,7 +276,7 @@ function Controller({
           <div className="flex items-center gap-2">
             {me ? (
               <div className="flex items-center gap-1.5 rounded-full bg-paper py-1 pr-3 pl-1.5 text-ink qp-pill">
-                <QuipAvatar seed={me.id} index={meIndex} size={30} mood="happy" />
+                <QuipAvatar seed={me.id} index={avatarIndexFor(me, meIndex)} size={30} mood="happy" />
                 <span className="max-w-[7.5rem] truncate text-sm font-bold">{me.name}</span>
                 {meIndex === 0 ? <VipBadge /> : null}
               </div>
@@ -302,6 +361,13 @@ function Waiting({
   const [note, setNote] = useState("");
   const missing = Math.max(0, 2 - room.players.length);
   const canStart = isVip && missing === 0 && !busy;
+  const myIndex = room.players.findIndex((player) => player.id === myId);
+  const myAvatar = myIndex >= 0 ? avatarIndexFor(room.players[myIndex], myIndex) : null;
+
+  async function pickAvatar(avatar: number) {
+    const res = await run({ type: "avatar", code, token, avatar });
+    if (!res.ok) setNote(res.message);
+  }
 
   async function start() {
     if (!canStart) return;
@@ -329,6 +395,12 @@ function Waiting({
           </p>
         )}
       </div>
+      {myAvatar !== null ? (
+        <div className="qp-card mt-3 rounded-3xl p-3">
+          <p className="mb-2 text-xs font-bold tracking-widest text-electric">YOUR CHARACTER · TAP TO CHANGE</p>
+          <CharacterPicker value={myAvatar} onPick={(avatar) => void pickAvatar(avatar)} size={38} />
+        </div>
+      ) : null}
       <ul className="mt-4 grid gap-2.5">
         {room.players.map((player, index) => (
           <li
@@ -337,7 +409,7 @@ function Waiting({
               player.id === myId ? "bg-yellow text-ink" : "bg-paper text-ink"
             }`}
           >
-            <QuipAvatar seed={player.id} index={index} size={38} mood="happy" />
+            <QuipAvatar seed={player.id} index={avatarIndexFor(player, index)} size={38} mood="happy" />
             <span className="text-lg">{player.name}</span>
             <span className="ml-auto flex items-center gap-1.5">
               {index === 0 ? <VipBadge /> : null}
@@ -445,6 +517,7 @@ function Writer({
   useEffect(() => {
     setDrafts(Object.fromEntries(you.prompts.map((prompt) => [prompt.matchupId, prompt.text])));
     setLocked(false);
+    setSlot(0);
   }, [key]);
 
   useEffect(() => {
@@ -462,6 +535,37 @@ function Writer({
     }, 600);
     return () => window.clearTimeout(handle);
   }, [drafts, key, code, token]);
+
+  const [safetyOpen, setSafetyOpen] = useState<string | null>(null);
+  const [safetyChoices, setSafetyChoices] = useState<string[]>([]);
+  function offerSafetyQuips(matchupId: string) {
+    playUiClick();
+    const pool = [...SAFETY_QUIPS];
+    for (let i = pool.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j]!, pool[i]!];
+    }
+    setSafetyChoices(pool.slice(0, 3));
+    setSafetyOpen(matchupId);
+  }
+  function useSafetyQuip(matchupId: string, quip: string) {
+    playUiClick();
+    setLocked(false);
+    setDrafts((current) => ({ ...current, [matchupId]: limitAnswerInput(quip) }));
+    setSafetyOpen(null);
+  }
+
+  const [slotRaw, setSlot] = useState(0);
+  const slot = Math.min(slotRaw, Math.max(0, you.prompts.length - 1));
+  const prompt = you.prompts[slot];
+  const val = prompt ? (drafts[prompt.matchupId] ?? "") : "";
+  const done = val.trim().length > 0;
+  function goTo(next: number) {
+    if (next < 0 || next >= you.prompts.length) return;
+    playUiClick();
+    setSafetyOpen(null);
+    setSlot(next);
+  }
 
   const filledCount = you.prompts.filter((p) => (drafts[p.matchupId] ?? "").trim().length > 0).length;
   const complete = you.prompts.length > 0 && filledCount === you.prompts.length;
@@ -497,39 +601,115 @@ function Writer({
         </span>
       </div>
 
-      {you.prompts.map((prompt, index) => {
-        const val = drafts[prompt.matchupId] ?? "";
-        const done = val.trim().length > 0;
-        return (
-          <label key={prompt.matchupId} className="qp-card block rounded-3xl p-4">
-            <div className="flex items-center justify-between">
-              <span className="rounded-full bg-electric px-2.5 py-0.5 text-xs font-bold tracking-wider text-paper">
-                PROMPT {index + 1}
+      {prompt ? (
+        <div className="qp-card block rounded-3xl p-4">
+          <div className="flex items-center justify-between">
+            <span className="rounded-full bg-electric px-2.5 py-0.5 text-xs font-bold tracking-wider text-paper">
+              PROMPT {slot + 1} OF {you.prompts.length}
+            </span>
+            {done ? (
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-green">
+                <Check className="size-3.5" aria-hidden /> READY
               </span>
-              {done ? (
-                <span className="inline-flex items-center gap-1 text-xs font-bold text-green">
-                  <Check className="size-3.5" aria-hidden /> READY
-                </span>
-              ) : null}
-            </div>
-            <span className="mt-2 block text-lg font-bold leading-snug text-ink">{prompt.prompt}</span>
+            ) : null}
+          </div>
+          <label className="block">
+            <span className="mt-2 block text-xl font-bold leading-snug text-ink">{prompt.prompt}</span>
             <textarea
+              key={prompt.matchupId}
               value={val}
-              maxLength={ANSWER_MAX}
-              rows={2}
+              rows={3}
               placeholder="Say something hilarious…"
               onChange={(event) => {
                 setLocked(false);
-                setDrafts((current) => ({ ...current, [prompt.matchupId]: event.target.value }));
+                const next = limitAnswerInput(event.target.value);
+                setDrafts((current) => ({ ...current, [prompt.matchupId]: next }));
               }}
-              className="mt-2.5 w-full resize-none rounded-2xl border-3 border-ink bg-ink/5 px-3 py-2.5 text-base font-bold text-ink outline-none focus:bg-yellow/15"
+              className="mt-2.5 w-full resize-none rounded-2xl border-3 border-ink bg-ink/5 px-3 py-2.5 text-2xl font-bold leading-snug text-ink outline-none [overflow-wrap:anywhere] focus:bg-yellow/15"
             />
-            <span className="mt-1 block text-right text-xs font-bold tabular-nums text-ink/55">
-              {val.length}/{ANSWER_MAX}
-            </span>
           </label>
-        );
-      })}
+          <span
+            className={`mt-1 block text-right text-sm font-bold tabular-nums ${
+              ANSWER_MAX - answerLength(val) <= 5 ? "text-coral" : "text-ink/55"
+            }`}
+            aria-live="polite"
+          >
+            {Math.max(0, ANSWER_MAX - answerLength(val))} left
+          </span>
+
+          {/* Safety quips: prewritten funny answers for when you're stuck */}
+          {safetyOpen === prompt.matchupId ? (
+            <div className="mt-2 rounded-2xl border-3 border-ink bg-yellow/25 p-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold tracking-widest text-electric">SAFETY QUIPS · PICK ONE</span>
+                <button
+                  type="button"
+                  onClick={() => setSafetyOpen(null)}
+                  className="text-xs font-bold text-ink/70 underline underline-offset-2"
+                >
+                  Close
+                </button>
+              </div>
+              <div className="mt-2 grid gap-1.5">
+                {safetyChoices.map((quip) => (
+                  <button
+                    key={quip}
+                    type="button"
+                    onClick={() => useSafetyQuip(prompt.matchupId, quip)}
+                    className="qp-btn rounded-xl bg-paper px-3 py-2 text-left text-lg font-bold text-ink"
+                  >
+                    {quip}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => offerSafetyQuips(prompt.matchupId)}
+                className="mt-2 text-xs font-bold text-ink/70 underline underline-offset-2"
+              >
+                Show me three more
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => offerSafetyQuips(prompt.matchupId)}
+              className="qp-btn mt-2 flex h-11 w-full items-center justify-center gap-1.5 rounded-2xl bg-electric font-display text-lg text-paper"
+            >
+              <LifeBuoy className="size-5" aria-hidden /> Stuck? Use a safety quip
+            </button>
+          )}
+
+          <div className="mt-2 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => goTo(slot - 1)}
+              disabled={slot === 0}
+              className="qp-btn flex h-12 flex-1 items-center justify-center gap-1 rounded-2xl bg-paper font-display text-xl text-ink disabled:opacity-40"
+            >
+              <ChevronLeft className="size-5" aria-hidden /> Back
+            </button>
+            <div className="flex items-center gap-1.5 px-1" aria-hidden>
+              {you.prompts.map((item, index) => (
+                <span
+                  key={item.matchupId}
+                  className={`size-3 rounded-full border-2 border-ink ${
+                    index === slot ? "bg-electric" : (drafts[item.matchupId] ?? "").trim() ? "bg-green" : "bg-paper"
+                  }`}
+                />
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => goTo(slot + 1)}
+              disabled={slot >= you.prompts.length - 1}
+              className="qp-btn flex h-12 flex-1 items-center justify-center gap-1 rounded-2xl bg-paper font-display text-xl text-ink disabled:opacity-40"
+            >
+              Next <ChevronRight className="size-5" aria-hidden />
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {error ? <p className="rounded-2xl bg-coral px-3 py-2 font-bold text-paper qp-pill">{error}</p> : null}
 
@@ -570,6 +750,7 @@ function VotePad({
   const matchup = room.matchup;
   const [error, setError] = useState("");
   if (!matchup) return null;
+  const readingAnswers = room.phase.name === "vote" && room.phase.votesOpen === false;
 
   async function pick(side: "a" | "b") {
     playUiClick();
@@ -589,6 +770,12 @@ function VotePad({
         <p className="qp-title-sm mt-4 text-center text-3xl text-paper">You're in this one!</p>
       ) : null}
 
+      {readingAnswers && !you.sittingOut ? (
+        <p className="qp-title-sm mt-4 text-center text-2xl text-paper">
+          Listen up! Voting opens after the host reads both answers.
+        </p>
+      ) : null}
+
       <div className="mt-4 grid gap-3.5">
         {(["a", "b"] as const).map((side) => {
           const text = side === "a" ? matchup.aText : matchup.bText;
@@ -601,7 +788,7 @@ function VotePad({
                   {side.toUpperCase()}
                   {yours ? " · YOURS" : ""}
                 </span>
-                <p className="mt-2 text-xl font-bold text-ink">{text}</p>
+                <p className="mt-2 text-3xl font-bold leading-snug text-ink [overflow-wrap:anywhere]">{text}</p>
               </article>
             );
           }
@@ -624,7 +811,7 @@ function VotePad({
                   </span>
                 ) : null}
               </div>
-              <span className="mt-2 block text-2xl font-bold leading-snug">{text}</span>
+              <span className="mt-2 block text-3xl font-bold leading-snug [overflow-wrap:anywhere]">{text}</span>
             </button>
           );
         })}
@@ -680,7 +867,7 @@ function Rank({ room, you, title, big = false }: { room: PublicRoom; you: YouVie
                 <span className="font-display text-xl">#{index + 1}</span>
                 <QuipAvatar
                   seed={player.id}
-                  index={origIdx >= 0 ? origIdx : index}
+                  index={avatarIndexFor(player, origIdx >= 0 ? origIdx : index)}
                   size={34}
                   mood={index === 0 ? "winner" : "happy"}
                 />

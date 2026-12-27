@@ -5,8 +5,72 @@ export const PROMPTS_PER_PLAYER = 4;
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 8;
 export const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-export const ANSWER_MAX = 80;
+// Quiplash 2 (Jackbox Party Pack 3) caps answers at 45 characters:
+// its controller input is <input id="quiplash-answer-input" ... maxlength="45">.
+export const ANSWER_MAX = 45;
+
+const graphemeSegmenter =
+  typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
+
+/** Split into user-perceived characters so emoji (incl. ZWJ sequences and flags) count as one. */
+export function answerGraphemes(text: string): string[] {
+  if (graphemeSegmenter) return Array.from(graphemeSegmenter.segment(text), (part) => part.segment);
+  return Array.from(text);
+}
+
+export function answerLength(text: string): number {
+  return answerGraphemes(text).length;
+}
+
+/** Cut to at most max user-perceived characters without splitting an emoji or surrogate pair. */
+export function truncateAnswer(text: string, max: number = ANSWER_MAX): string {
+  const parts = answerGraphemes(text);
+  return parts.length <= max ? text : parts.slice(0, max).join("");
+}
+
+/**
+ * What the typing box keeps: turns line breaks/tabs into spaces, strips control
+ * characters and lone surrogates (half an emoji), and stops at ANSWER_MAX
+ * characters. Does not trim, so players can still type spaces.
+ */
+export function limitAnswerInput(raw: string): string {
+  return truncateAnswer(normalizeAnswerInput(raw));
+}
+
+function normalizeAnswerInput(raw: string): string {
+  let out = "";
+  for (const ch of raw) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (ch === "\n" || ch === "\r" || ch === "\t") out += " ";
+    else if (code < 0x20 || code === 0x7f) continue;
+    else if (code >= 0xd800 && code <= 0xdfff) continue; // lone surrogate: half an emoji
+    else out += ch;
+  }
+  return out;
+}
+
 export const NAME_MAX = 14;
+
+/** Original, family-friendly safety quips: generic funny answers for when a player is stuck. */
+export const SAFETY_QUIPS: string[] = [
+  "Two raccoons in a trench coat",
+  "A strongly worded note from my cat",
+  "Whatever my mom would say",
+  "An unreasonable amount of glitter",
+  "My browser history, but polite",
+  "A goose with a tiny briefcase",
+  "The last slice of pizza, sadly",
+  "A very confident pigeon",
+  "Something the group chat started",
+  "A nap that got out of hand",
+  "Three ducks in a little hat",
+  "My Wi-Fi password, apparently",
+  "A suspiciously cheerful potato",
+  "Just a guy named Greg",
+  "An emotional support cactus",
+  "The dog ate my homework again",
+];
+
 
 export interface RoundDef {
   title: string;
@@ -181,7 +245,8 @@ export const ROUND_THREE_PROMPTS = [
 ];
 
 export function cleanAnswer(raw: string): string {
-  return raw.replace(/\s+/g, " ").trim().slice(0, ANSWER_MAX);
+  // Normalize and trim first, so leading spaces or line breaks never eat into the limit.
+  return truncateAnswer(normalizeAnswerInput(raw).replace(/\s+/g, " ").trim());
 }
 
 export function cleanName(raw: string): string | null {

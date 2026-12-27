@@ -14,6 +14,7 @@ import {
   setHostAutoplayListener,
   speakHost,
   type HostPersona,
+  type HostScriptDone,
 } from "@/lib/game/host-voice";
 import { primeAudio } from "@/lib/game/sfx";
 import type { PublicRoom } from "@/lib/game/types";
@@ -31,6 +32,8 @@ export function useHostVoice(room: PublicRoom | null, clockMs: number | null = n
   const seenPlayerIds = useRef<Set<string>>(new Set());
   const lobbySeen = useRef(false);
   const hurrySpokenForRound = useRef<number>(-1);
+  const beatRef = useRef("");
+  const [scriptDone, setScriptDone] = useState<{ beat: string; status: Parameters<HostScriptDone>[0] } | null>(null);
 
   roomRef.current = room;
   voiceRef.current = voiceOn;
@@ -70,6 +73,10 @@ export function useHostVoice(room: PublicRoom | null, clockMs: number | null = n
   }, []);
 
   const beat = room ? hostBeatKey(room) : "";
+  beatRef.current = beat;
+  const doneForCurrentBeat = (status: Parameters<HostScriptDone>[0]) => {
+    setScriptDone({ beat: beatRef.current, status });
+  };
 
   useEffect(() => {
     const current = roomRef.current;
@@ -80,7 +87,12 @@ export function useHostVoice(room: PublicRoom | null, clockMs: number | null = n
       return;
     }
     const script = hostScript(current, personaRef.current);
-    speakHost(script, voiceRef.current, onLineUpdate, personaRef.current);
+    setScriptDone(null);
+    // A silent beat (e.g. the reveal) clears the previous subtitle instead of leaving it up.
+    if (script.length === 0) setCurrentLine(null);
+    speakHost(script, voiceRef.current, onLineUpdate, personaRef.current, (status) => {
+      setScriptDone({ beat, status });
+    });
     return () => cancelHostVoice();
   }, [beat, persona, onLineUpdate]);
 
@@ -130,12 +142,14 @@ export function useHostVoice(room: PublicRoom | null, clockMs: number | null = n
     if (!on) {
       cancelHostVoice();
       setSpeaking(false);
+      // Muted mid-read: nothing more will be read aloud for this beat.
+      doneForCurrentBeat("muted");
       return;
     }
     unlockAudio();
     const current = roomRef.current;
     if (current) {
-      speakHost(hostScript(current, personaRef.current), true, onLineUpdate, personaRef.current);
+      speakHost(hostScript(current, personaRef.current), true, onLineUpdate, personaRef.current, doneForCurrentBeat);
     }
   }
 
@@ -151,7 +165,7 @@ export function useHostVoice(room: PublicRoom | null, clockMs: number | null = n
     unlockAudio();
     const current = roomRef.current;
     if (current) {
-      speakHost(hostScript(current, next), voiceRef.current, onLineUpdate, next);
+      speakHost(hostScript(current, next), voiceRef.current, onLineUpdate, next, doneForCurrentBeat);
     }
   }
 
@@ -164,5 +178,6 @@ export function useHostVoice(room: PublicRoom | null, clockMs: number | null = n
     speaking,
     needsAudioUnlock,
     unlockAudio,
+    scriptDone,
   };
 }

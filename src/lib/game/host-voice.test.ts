@@ -57,7 +57,7 @@ describe("host voice", () => {
     assert.match(script[2] ?? "", /Ask Your Mom/);
   });
 
-  it("celebrates a unanimous Just Say It sweep in both classic and bombastic personas", () => {
+  it("says nothing after a matchup is revealed and points are awarded", () => {
     const sweepRoom = room({
       phase: { name: "reveal", roundIndex: 0, matchupIndex: 1, matchupTotal: 4, endsAt: 1 },
       matchup: {
@@ -76,13 +76,14 @@ describe("host voice", () => {
         votedCount: 2,
       },
     });
-    const classic = hostScript(sweepRoom, "classic");
-    assert.match(classic[0] ?? "", /JUST SAY IT/);
-    assert.match(classic[0] ?? "", /400/);
-
-    const bombastic = hostScript(sweepRoom, "bombastic");
-    assert.match(bombastic[0] ?? "", /LANDSLIDE/);
-    assert.match(bombastic[0] ?? "", /Just Say It/);
+    assert.deepEqual(hostScript(sweepRoom, "classic"), []);
+    assert.deepEqual(hostScript(sweepRoom, "bombastic"), []);
+    const normal = {
+      ...sweepRoom,
+      matchup: { ...sweepRoom.matchup!, votesA: 1, votesB: 1, pointsA: 100, pointsB: 100, unanimous: false, tie: true },
+    };
+    assert.deepEqual(hostScript(normal, "classic"), []);
+    assert.deepEqual(hostScript(normal, "bombastic"), []);
   });
 
   it("names the podium winner", () => {

@@ -1,4 +1,4 @@
-import type { PublicMatchup, PublicPlayer, PublicRoom } from "./types.ts";
+import type { PublicPlayer, PublicRoom } from "./types.ts";
 
 export type HostPersona = "classic" | "bombastic";
 
@@ -15,7 +15,26 @@ let resumeTimer: number | null = null;
 let pauseTimer: number | null = null;
 let cachedVoice: SpeechSynthesisVoice | null = null;
 let audioUnlocked = false;
-let pendingScript: { lines: string[]; persona: HostPersona } | null = null;
+let pendingScript: { lines: string[]; persona: HostPersona; onDone?: HostScriptDone } | null = null;
+let currentDone: HostScriptDone | null = null;
+
+/**
+ * Called when a host script stops being spoken:
+ * - "finished": every line played (or the browser voice fallback gave up on it)
+ * - "muted": host voice is off, nothing is read aloud
+ * - "blocked": the browser won't play audio until someone taps the screen
+ * Cancelled scripts (a new beat started) never report.
+ */
+export type HostScriptDone = (status: "finished" | "muted" | "blocked") => void;
+
+function reportDone(cb: HostScriptDone | null | undefined, status: "finished" | "muted" | "blocked") {
+  if (!cb) return;
+  try {
+    cb(status);
+  } catch {
+    // Listener errors must never break the host voice.
+  }
+}
 let currentListener: ((line: string | null) => void) | null = null;
 let autoplayListener: ((blocked: boolean) => void) | null = null;
 let activeAudio: HTMLAudioElement | null = null;
@@ -149,6 +168,7 @@ function ensureAudioElement(): HTMLAudioElement | null {
 export function cancelHostVoice() {
   generation += 1;
   pendingScript = null;
+  currentDone = null;
   clearTimers();
   stopAudioElement();
   currentListener?.(null);
@@ -173,7 +193,7 @@ export function primeHostVoice() {
   if (pendingScript && pendingScript.lines.length > 0) {
     const queued = pendingScript;
     pendingScript = null;
-    speakHost(queued.lines, true, currentListener ?? undefined, queued.persona);
+    speakHost(queued.lines, true, currentListener ?? undefined, queued.persona, queued.onDone);
   }
 }
 
@@ -340,15 +360,25 @@ export function speakHost(
   enabled: boolean,
   onLine?: (line: string | null) => void,
   persona: HostPersona = readHostPersona(),
+  onDone?: HostScriptDone,
 ) {
   currentListener = onLine ?? null;
   cancelHostVoice();
+  currentDone = onDone ?? null;
   const clean = lines.map((line) => line.trim()).filter(Boolean);
-  if (clean.length === 0) return;
+  if (clean.length === 0) {
+    const cb = currentDone;
+    currentDone = null;
+    reportDone(cb, "finished");
+    return;
+  }
 
   // Always show the first quip on the subtitle banner even if audio is muted
   if (!enabled) {
     onLine?.(clean[0] ?? null);
+    const cb = currentDone;
+    currentDone = null;
+    reportDone(cb, "muted");
     return;
   }
 
@@ -385,9 +415,10 @@ export function speakHost(
         const outcome = await playBlob(blob, myGen);
         if (myGen !== generation) return;
         if (outcome === "autoplay-blocked") {
-          pendingScript = { lines: clean.slice(idx), persona };
+          pendingScript = { lines: clean.slice(idx), persona, onDone: currentDone ?? undefined };
           autoplayListener?.(true);
           onLine?.(null);
+          reportDone(currentDone, "blocked");
           return;
         }
         if (outcome === "error") {
@@ -396,9 +427,10 @@ export function speakHost(
       } else {
         // Neural TTS unavailable or timed out -> seamless browser fallback
         if (!audioUnlocked) {
-          pendingScript = { lines: clean.slice(idx), persona };
+          pendingScript = { lines: clean.slice(idx), persona, onDone: currentDone ?? undefined };
           autoplayListener?.(true);
           onLine?.(null);
+          reportDone(currentDone, "blocked");
           return;
         }
         await speakLineWithBrowserFallback(text, persona, myGen);
@@ -413,6 +445,9 @@ export function speakHost(
     if (myGen === generation) {
       clearTimers();
       onLine?.(null);
+      const cb = currentDone;
+      currentDone = null;
+      reportDone(cb, "finished");
     }
   })();
 }
@@ -501,81 +536,6 @@ export function hostBeatKey(room: PublicRoom): string {
   }
 }
 
-function classicReveal(room: PublicRoom, m: PublicMatchup): string[] {
-  const aName = m.aName ?? "Player A";
-  const bName = m.bName ?? "Player B";
-  const aWins = m.votesA > m.votesB;
-  const winner = aWins ? aName : bName;
-  const loser = aWins ? bName : aName;
-  const winPts = aWins ? (m.pointsA ?? 0) : (m.pointsB ?? 0);
-  const loseVotes = aWins ? m.votesB : m.votesA;
-  const diff = Math.abs(m.votesA - m.votesB);
-  const key = `rev-c:${room.code}:${m.prompt}:${m.votesA}-${m.votesB}`;
-
-  if (m.unanimous) {
-    return [
-      pick(key, [
-        `BOOM! JUST SAY IT! A total sweep for ${winner}, doubling up to ${winPts} points! ${loser}, maybe pretend your phone died.`,
-        `UNANIMOUS! JUST SAY IT! ${winner} takes every single vote and pockets ${winPts} points! Brutal stuff for ${loser}.`,
-        `OH! JUST SAY IT! ${winner} just swept the entire room for ${winPts} points! Somebody check on ${loser}.`,
-      ]),
-    ];
-  }
-
-  if (m.tie) {
-    return [
-      pick(key, [
-        `It's a dead tie between ${aName} and ${bName}. Congratulations, you're equally funny. Or equally terrible.`,
-        `Split right down the middle! ${aName} and ${bName} both take the points and zero bragging rights.`,
-      ]),
-    ];
-  }
-
-  if (loseVotes === 0) {
-    return [
-      pick(key, [
-        `${winner} takes it with ${winPts} points! Meanwhile ${loser} got zero votes. Not even a pity click.`,
-        `Ouch. ${loser} walks away with a big fat zero while ${winner} cruises to ${winPts} points.`,
-      ]),
-    ];
-  }
-
-  if (diff === 1) {
-    return [
-      pick(key, [
-        `Ooh, a nail-biter! ${winner} squeaks past ${loser} by a single vote for ${winPts} points.`,
-        `Close one! ${winner} edges out ${loser} by one vote. Somebody in this room owes somebody a drink.`,
-      ]),
-    ];
-  }
-
-  return [
-    pick(key, [
-      `${winner} takes the matchup over ${loser} for ${winPts} points. Nicely done.`,
-      `The people have spoken! ${winner} beats ${loser} and grabs ${winPts} points.`,
-      `${winner} gets the nod over ${loser}, banking ${winPts} points. Keep it rolling!`,
-    ]),
-  ];
-}
-
-function bombasticReveal(room: PublicRoom, m: PublicMatchup): string[] {
-  const aName = m.aName ?? "Player A";
-  const bName = m.bName ?? "Player B";
-  const aWins = m.votesA > m.votesB;
-  const winner = aWins ? aName : bName;
-  const winPts = aWins ? (m.pointsA ?? 0) : (m.pointsB ?? 0);
-
-  if (m.unanimous) {
-    return [
-      `LANDSLIDE! A total Just Say It sweep for ${winner}! Doubled to ${winPts} points — nobody has ever seen numbers like this!`,
-    ];
-  }
-  if (m.tie) {
-    return [`A dead tie between ${aName} and ${bName}! Unbelievable, folks, truly historic!`];
-  }
-  return [`${winner} wins big with ${winPts} points! Huge victory, tremendous!`];
-}
-
 export function hostScript(room: PublicRoom, persona: HostPersona = readHostPersona()): string[] {
   const p = room.phase;
   const key = `${persona}:${hostBeatKey(room)}`;
@@ -639,20 +599,14 @@ export function hostScript(room: PublicRoom, persona: HostPersona = readHostPers
 
   if (p.name === "vote" && room.matchup) {
     const m = room.matchup;
-    const voteCue =
-      persona === "bombastic"
-        ? "Vote on your phones right now, folks!"
-        : pick(`vc:${key}`, [
-            "Vote now on your phones, people.",
-            "Pick your favorite on your device!",
-            "Cast your votes! No bribery allowed.",
-            "Vote now! Reward comedy, punish mediocrity.",
-          ]);
+    // Same voting cue for every round and both host personas, spoken and on the banner.
+    const voteCue = "Vote now on your devices";
     return [m.prompt, `Answer A: ${spokenAnswer(m.aText)}`, `Or Answer B: ${spokenAnswer(m.bText)}`, voteCue];
   }
 
-  if (p.name === "reveal" && room.matchup) {
-    return persona === "bombastic" ? bombasticReveal(room, room.matchup) : classicReveal(room, room.matchup);
+  if (p.name === "reveal") {
+    // No host commendation or commentary after a matchup's points are awarded.
+    return [];
   }
 
   if (p.name === "score") {
