@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Check, ChevronLeft, ChevronRight, LifeBuoy, Send, Trophy } from "lucide-react";
 import { ACCENT, TimerChip, Wordmark, endsAtOf, useServerNow } from "@/components/game/chrome";
+import { StudioStage, type StudioTheme } from "@/components/game/studio-stage";
 import { usePhaseChime } from "@/components/game/use-chime";
 import { useRoom } from "@/components/game/use-room";
 import { AVATAR_COUNT, QuipAvatar, avatarIndexFor } from "@/lib/game/avatars";
@@ -138,7 +139,8 @@ export function PhoneScreen({ code }: { code: string }) {
 
 function Shell({ children }: { children: string }) {
   return (
-    <main className="qp-studio qp-studio-blue grid min-h-dvh place-items-center px-6 text-center">
+    <main className="qp-studio qp-studio-blue has-studio-3d grid min-h-dvh place-items-center px-6 text-center">
+      <StudioStage theme="blue" variant="phone" />
       <div className="qp-card rounded-3xl px-7 py-6">
         <p className="font-display text-3xl text-ink">{children}</p>
       </div>
@@ -166,7 +168,8 @@ function JoinForm({
   onJoin: () => void;
 }) {
   return (
-    <main className="qp-studio qp-studio-blue safe-top safe-bottom min-h-dvh px-4 py-6">
+    <main className="qp-studio qp-studio-blue has-studio-3d safe-top safe-bottom min-h-dvh px-4 py-6">
+      <StudioStage theme="blue" variant="phone" />
       <div className="mx-auto flex min-h-[calc(100dvh-3rem)] w-full max-w-md flex-col">
         <div className="flex items-center justify-between">
           <Wordmark />
@@ -264,13 +267,13 @@ function Controller({
   const meIndex = room.players.findIndex((p) => p.id === you.playerId);
   const isVip = meIndex === 0 && you.playerId != null;
   const me = meIndex >= 0 ? room.players[meIndex] : null;
-  const studioClass =
-    room.phase.name === "lobby" || room.phase.name === "final"
-      ? "qp-studio qp-studio-blue"
-      : ACCENT[room.accent];
+  const isNeutral = room.phase.name === "lobby" || room.phase.name === "final";
+  const phoneTheme: StudioTheme = isNeutral ? "blue" : room.accent;
+  const studioClass = `${isNeutral ? "qp-studio qp-studio-blue" : ACCENT[room.accent]} has-studio-3d`;
 
   return (
     <main className={`safe-top safe-bottom min-h-dvh ${studioClass}`}>
+      <StudioStage theme={phoneTheme} variant="phone" phase={room.phase.name} />
       <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 py-4">
         <header className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">

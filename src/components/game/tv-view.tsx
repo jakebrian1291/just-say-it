@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { ACCENT, TimerChip, Wordmark, endsAtOf, useServerNow } from "@/components/game/chrome";
 import { QrCard } from "@/components/game/qr-card";
+import { StudioStage, type StudioTheme } from "@/components/game/studio-stage";
 import { useGameAudio } from "@/components/game/use-chime";
 import { useHostVoice } from "@/components/game/use-host-voice";
 import { useRoom } from "@/components/game/use-room";
@@ -151,7 +152,8 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
 
   if (!result) {
     return (
-      <main className={`qp-studio qp-studio-blue grid place-items-center px-6 ${tvMode ? "tv-stage" : "min-h-dvh"}`}>
+      <main className={`qp-studio qp-studio-blue has-studio-3d grid place-items-center px-6 ${tvMode ? "tv-stage" : "min-h-dvh"}`}>
+        <StudioStage theme="blue" variant="tv" phase="lobby" />
         <div className="qp-card rounded-3xl px-8 py-6">
           <p className={`font-display text-ink ${tvMode ? "text-5xl" : "text-3xl"}`}>
             {roomApi.netError ?? "Warming up the stage…"}
@@ -163,7 +165,8 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
 
   if (!result.ok || !room || !you) {
     return (
-      <main className={`qp-studio qp-studio-blue grid place-items-center px-6 text-center ${tvMode ? "tv-stage" : "min-h-dvh"}`}>
+      <main className={`qp-studio qp-studio-blue has-studio-3d grid place-items-center px-6 text-center ${tvMode ? "tv-stage" : "min-h-dvh"}`}>
+        <StudioStage theme="blue" variant="tv" phase="lobby" />
         <div className="qp-card rounded-3xl px-8 py-7">
           <p className={`font-display text-ink ${tvMode ? "text-5xl" : "text-3xl"}`}>
             {result.ok ? "Still connecting…" : result.message}
@@ -177,7 +180,8 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
   }
 
   const wash = room.phase.name !== "lobby" && room.phase.name !== "final";
-  const shell = wash ? ACCENT[room.accent] : "qp-studio qp-studio-blue";
+  const studioTheme: StudioTheme = wash ? room.accent : "blue";
+  const shell = `${wash ? ACCENT[room.accent] : "qp-studio qp-studio-blue"} has-studio-3d`;
   const host = you.role === "host";
   const shakeStage = room.phase.name === "reveal" && Boolean(room.matchup?.unanimous);
 
@@ -257,12 +261,13 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
 
       {/* LIVE ON-SCREEN HOST QUIP BANNER */}
       {currentLine ? (
-        <div className={`mt-2.5 flex items-center gap-2.5 rounded-2xl bg-ink/90 px-4 text-paper qp-pill ${tvMode ? "py-2" : "py-1.5"}`}>
-          <span className="shrink-0 rounded-full bg-yellow px-2.5 py-0.5 text-xs font-bold tracking-wider text-ink">
+        <div className={`mt-2.5 flex items-center gap-2.5 rounded-2xl bg-ink/92 px-4 text-paper qp-studio-chyron ${tvMode ? "py-2" : "py-1.5"}`}>
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-yellow px-2.5 py-0.5 text-xs font-bold tracking-wider text-ink">
+            <span className="studio-on-air-dot" aria-hidden />
             {persona === "classic" ? "HOST" : "RALLY HOST"}
           </span>
           <p className={`truncate font-semibold text-paper ${tvMode ? "text-xl" : "text-sm sm:text-base"}`}>
-            “{currentLine}”
+            {currentLine}
           </p>
         </div>
       ) : null}
@@ -326,13 +331,13 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
 
       <footer className="relative z-40 mt-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
         {room.phase.name === "lobby" ? (
-          <p className={`font-bold text-paper/90 ${tvMode ? "text-xl" : "text-sm"}`}>
+          <p className={`rounded-full bg-ink/75 px-4 py-1 font-bold text-paper backdrop-blur-xs ${tvMode ? "text-xl" : "text-sm"}`}>
             {room.players.length < 2
               ? "Need at least 2 players to start!"
               : `${room.players.length} players ready · Press Space or Start! (or VIP ${room.players[0]?.name ?? ""} on their phone)`}
           </p>
         ) : (
-          <p className={`font-bold opacity-85 ${tvMode ? "text-lg" : "text-xs sm:text-sm"}`}>
+          <p className={`rounded-full bg-ink/70 px-3.5 py-1 font-bold text-paper/95 backdrop-blur-xs ${tvMode ? "text-lg" : "text-xs sm:text-sm"}`}>
             Space / Enter: Next · F: TV Mode · M: Host Voice
           </p>
         )}
@@ -368,9 +373,19 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
     </div>
   );
 
+  const studioBackdrop = (
+    <StudioStage
+      theme={studioTheme}
+      variant="tv"
+      phase={room.phase.name}
+      celebrate={shakeStage || room.phase.name === "final"}
+    />
+  );
+
   if (tvMode) {
     return (
       <main className={`${shell} tv-stage tv-overscan flex flex-col`}>
+        {studioBackdrop}
         {stage}
       </main>
     );
@@ -378,6 +393,7 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
 
   return (
     <main className={`${shell} min-h-dvh px-4 py-4 sm:px-8 sm:py-6`}>
+      {studioBackdrop}
       <div className="mx-auto flex min-h-[calc(100dvh-3rem)] w-full max-w-6xl flex-col">{stage}</div>
     </main>
   );
@@ -398,84 +414,121 @@ function LobbyStage({
   tv: boolean;
   onKick: (id: string) => void;
 }) {
+  const crowded = players.length > 4;
   return (
-    <div className="rise grid min-h-0 flex-1 gap-4 lg:grid-cols-[1.35fr_0.85fr]">
-      {/* Left: Giant Room Code + Player Avatars */}
-      <div className="flex min-h-0 flex-col gap-4">
-        <div className="qp-card qp-card-tilt-l rounded-3xl p-5 sm:p-6">
-          <p className={`font-bold tracking-widest text-electric ${tv ? "text-lg" : "text-xs sm:text-sm"}`}>
-            JOIN ON YOUR PHONE · ENTER ROOM CODE
-          </p>
-          <div className="mt-3 flex flex-wrap items-center gap-2.5 sm:gap-3">
-            {code.split("").map((letter, idx) => (
-              <span
-                key={idx}
-                className={`grid place-items-center rounded-2xl bg-yellow font-display leading-none text-ink qp-pill ${
-                  tv ? "tv-code min-w-[5.2rem] px-5" : "h-16 w-16 text-5xl sm:h-20 sm:w-20 sm:text-6xl"
-                }`}
-              >
-                {letter}
-              </span>
-            ))}
+    <div className="rise mx-auto grid min-h-0 w-full max-w-[95%] flex-1 gap-4 lg:grid-cols-[1.55fr_0.65fr]">
+      {/* Left: 3D-extruded Room Code Marquee + Open 3D Stage Contestant Podiums */}
+      <div className="flex min-h-0 flex-col gap-3">
+        <div className={`qp-card qp-card-3d qp-card-tilt-l shrink-0 rounded-3xl ${tv ? "px-5 py-3" : "p-5"}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className={`font-bold tracking-widest text-electric ${tv ? "text-xs sm:text-sm" : "text-xs"}`}>
+                JOIN ON YOUR PHONE · ENTER ROOM CODE
+              </p>
+              <p className={`mt-0.5 font-semibold text-ink/75 ${tv ? "text-xs sm:text-sm" : "text-xs sm:text-sm"}`}>
+                2–8 players · 4 prompts/round · Yellow (100) → Green (200) → Purple (300)
+              </p>
+            </div>
+            <div className="flex items-center gap-2 sm:gap-2.5">
+              {code.split("").map((letter, idx) => (
+                <span
+                  key={idx}
+                  className={`grid place-items-center rounded-2xl bg-yellow font-display leading-none text-ink qp-code-block ${
+                    tv ? "h-[clamp(3.1rem,8vh,5.6rem)] min-w-[clamp(3rem,7.2vh,5.2rem)] px-3 text-[clamp(1.9rem,5.2vh,3.8rem)]" : "h-14 w-14 text-4xl sm:h-16 sm:w-16 sm:text-5xl"
+                  }`}
+                >
+                  {letter}
+                </span>
+              ))}
+            </div>
           </div>
-          <p className={`mt-3 font-semibold text-ink/75 ${tv ? "text-xl" : "text-sm sm:text-base"}`}>
-            2–8 players · 4 prompts per round · Yellow (100) → Green (200) → Purple (300)
-          </p>
         </div>
 
-        {/* Character Roster */}
-        <div className="flex min-h-0 flex-1 flex-col rounded-3xl border-4 border-ink bg-ink/35 p-4 backdrop-blur-xs">
-          <div className="flex items-center justify-between">
-            <p className={`qp-title-sm text-paper ${tv ? "text-3xl" : "text-xl"}`}>
-              PLAYERS IN THE ROOM ({players.length}/8)
-            </p>
+        {/* Open 3D Stage Floor with Individual 3D Contestant Podiums */}
+        <div className="flex min-h-0 flex-1 flex-col justify-end px-2 pb-1">
+          <div className="mb-1 flex shrink-0 items-center justify-between">
+            <span className="inline-flex items-center gap-2 rounded-full bg-ink/80 px-4 py-1 font-display text-sm tracking-wider text-yellow qp-pill sm:text-base">
+              ON STAGE · {players.length}/8 PLAYERS
+            </span>
           </div>
+
           {players.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center py-6 text-center">
-              <div className="flex gap-3 opacity-80">
-                <QuipAvatar seed="wait-1" index={0} size={tv ? 74 : 56} mood="idle" className="qp-avatar-bob" />
-                <QuipAvatar seed="wait-2" index={1} size={tv ? 74 : 56} mood="happy" className="qp-avatar-bob" style={{ animationDelay: "0.4s" }} />
-                <QuipAvatar seed="wait-3" index={2} size={tv ? 74 : 56} mood="hyped" className="qp-avatar-bob" style={{ animationDelay: "0.8s" }} />
+            <div className="flex flex-1 flex-col items-center justify-center py-4 text-center">
+              <div className="flex items-end gap-5">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="qp-stage-podium w-28">
+                    <div className="qp-stage-podium-avatar">
+                      <QuipAvatar
+                        seed={`wait-${i}`}
+                        index={i}
+                        size={tv ? 66 : 52}
+                        mood={i === 1 ? "hyped" : "happy"}
+                        className="qp-avatar-bob"
+                        style={{ animationDelay: `${i * 0.35}s` }}
+                      />
+                    </div>
+                    <div className="qp-stage-podium-desk">
+                      <div className="qp-stage-podium-rim" />
+                      <span className="font-display text-sm text-paper/80">OPEN</span>
+                    </div>
+                    <div className="qp-stage-podium-shadow" />
+                  </div>
+                ))}
               </div>
-              <p className={`mt-3 font-display text-paper/90 ${tv ? "text-3xl" : "text-xl"}`}>
-                Scan the QR code to jump in!
+              <p className={`qp-title-sm mt-3 text-paper ${tv ? "text-3xl" : "text-xl"}`}>
+                Scan the QR code to take your podium!
               </p>
             </div>
           ) : (
-            <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <ul
+              className={`grid min-h-0 flex-1 grid-cols-2 items-end gap-x-4 gap-y-2 sm:grid-cols-4 ${
+                crowded ? "grid-rows-2" : "pb-2"
+              }`}
+            >
               {players.map((player, index) => (
                 <li
                   key={player.id}
-                  className={`qp-pop-in qp-card relative flex flex-col items-center rounded-2xl p-3 text-center ${
-                    player.connected ? "" : "opacity-55"
-                  }`}
+                  className={`qp-pop-in qp-stage-podium ${player.connected ? "" : "opacity-55"}`}
+                  style={{ animationDelay: `${index * 60}ms` }}
                 >
                   {host ? (
                     <button
                       type="button"
                       aria-label={`Remove ${player.name}`}
                       onClick={() => onKick(player.id)}
-                      className="absolute top-1.5 right-1.5 grid size-7 place-items-center rounded-full bg-ink text-paper hover:bg-coral"
+                      className="absolute top-0 right-1 z-20 grid size-6 place-items-center rounded-full border-2 border-paper bg-ink text-paper hover:bg-coral"
                     >
-                      <X className="size-4" />
+                      <X className="size-3.5" />
                     </button>
                   ) : null}
-                  <QuipAvatar
-                    seed={player.id}
-                    index={avatarIndexFor(player, index)}
-                    size={tv ? 76 : 58}
-                    mood="happy"
-                    className="qp-avatar-bob"
-                    style={{ animationDelay: `${index * 0.18}s` }}
-                  />
-                  <span className={`mt-1.5 w-full truncate font-display text-ink ${tv ? "text-2xl" : "text-lg"}`}>
-                    {player.name}
-                  </span>
-                  {index === 0 ? (
-                    <span className="mt-1 inline-flex items-center rounded-full bg-coral px-2.5 py-0.5 text-xs font-bold tracking-wider text-paper qp-pill">
-                      ★ VIP
-                    </span>
-                  ) : null}
+                  <div className="qp-stage-podium-avatar">
+                    <QuipAvatar
+                      seed={player.id}
+                      index={avatarIndexFor(player, index)}
+                      size={tv ? (crowded ? 52 : 76) : 56}
+                      mood="happy"
+                      className="qp-avatar-bob"
+                      style={{ animationDelay: `${index * 0.18}s` }}
+                    />
+                  </div>
+                  <div className="qp-stage-podium-desk">
+                    <div className="qp-stage-podium-rim" />
+                    <div className="flex items-center justify-center gap-1.5">
+                      <span
+                        className={`truncate font-display leading-tight text-paper ${
+                          tv ? "text-[clamp(1rem,2.1vh,1.45rem)]" : "text-base"
+                        }`}
+                      >
+                        {player.name}
+                      </span>
+                      {index === 0 ? (
+                        <span className="shrink-0 rounded-full bg-coral px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-paper">
+                          ★ VIP
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="qp-stage-podium-shadow" />
                 </li>
               ))}
             </ul>
@@ -483,14 +536,14 @@ function LobbyStage({
         </div>
       </div>
 
-      {/* Right: Framed QR Code */}
-      <div className="flex min-h-0 flex-col">
+      {/* Right: Sleek 3D-extruded QR Stand */}
+      <div className="flex min-h-0 flex-col items-center justify-center">
         <div className="mb-2 text-center">
-          <span className="inline-block rounded-full bg-yellow px-4 py-1 font-display text-base tracking-wider text-ink qp-pill">
+          <span className="inline-block rounded-full bg-yellow px-4 py-1 font-display text-sm tracking-wider text-ink qp-pill sm:text-base">
             SCAN WITH PHONE CAMERA
           </span>
         </div>
-        <div className="min-h-0 flex-1">
+        <div className="min-h-0 w-full max-w-[360px] max-h-[440px]">
           <QrCard code={code} tv={tv} />
         </div>
       </div>
@@ -519,48 +572,54 @@ function RoundIntroStage({ round, tv }: { round: NonNullable<PublicRoom["round"]
 
 function WritingStage({ players, tv }: { players: PublicPlayer[]; tv: boolean }) {
   const readyCount = players.filter((p) => p.ready).length;
+  const crowded = players.length > 4;
   return (
-    <div className="rise flex min-h-0 flex-1 flex-col justify-center">
-      <div className="text-center">
-        <h2 className={`qp-title leading-none text-paper ${tv ? "tv-hero" : "text-5xl sm:text-7xl"}`}>
+    <div className="rise mx-auto flex min-h-0 w-full max-w-[92%] flex-1 flex-col justify-between py-1">
+      <div className="shrink-0 text-center">
+        <h2 className={`qp-title leading-none text-paper ${tv ? "text-[clamp(2rem,5.2vh,4.5rem)]" : "text-5xl sm:text-7xl"}`}>
           WRITE FOUR ANSWERS!
         </h2>
-        <p className={`mt-2 inline-block rounded-full bg-ink px-5 py-1.5 font-display text-yellow qp-pill ${tv ? "text-2xl" : "text-lg"}`}>
+        <p className={`mt-1.5 inline-block rounded-full bg-ink px-5 py-1 font-display text-yellow qp-pill ${tv ? "text-[clamp(0.95rem,2.1vh,1.4rem)]" : "text-lg"}`}>
           {readyCount} of {players.length} locked in
         </p>
       </div>
 
-      <ul className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <ul
+        className={`mt-2 grid min-h-0 flex-1 grid-cols-2 items-end gap-x-5 gap-y-2 pb-2 sm:grid-cols-4 ${
+          crowded ? "grid-rows-2" : ""
+        }`}
+      >
         {players.map((player, index) => (
-          <li
-            key={player.id}
-            className={`qp-card flex flex-col items-center rounded-3xl p-4 text-center transition-transform ${
-              player.ready ? "scale-[1.03] bg-yellow" : "bg-paper"
-            }`}
-          >
-            <QuipAvatar
-              seed={player.id}
-              index={avatarIndexFor(player, index)}
-              size={tv ? 82 : 62}
-              mood={player.ready ? "hyped" : "idle"}
-              className={player.ready ? "qp-avatar-bob" : ""}
-            />
-            <p className={`mt-2 w-full truncate font-display text-ink ${tv ? "text-2xl" : "text-lg"}`}>
-              {player.name}
-            </p>
-            <span
-              className={`mt-1.5 inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-xs font-bold qp-pill ${
-                player.ready ? "bg-green text-ink" : "bg-ink/10 text-ink/70"
-              }`}
-            >
-              {player.ready ? (
-                <>
-                  <Check className="size-3.5" aria-hidden /> LOCKED IN!
-                </>
-              ) : (
-                "WRITING…"
-              )}
-            </span>
+          <li key={player.id} className="qp-stage-podium">
+            <div className="qp-stage-podium-avatar">
+              <QuipAvatar
+                seed={player.id}
+                index={avatarIndexFor(player, index)}
+                size={tv ? (crowded ? 56 : 82) : 60}
+                mood={player.ready ? "hyped" : "idle"}
+                className={player.ready ? "qp-avatar-bob" : ""}
+              />
+            </div>
+            <div className={`qp-stage-podium-desk ${player.ready ? "is-ready" : ""}`}>
+              <div className="qp-stage-podium-rim" />
+              <p className={`truncate font-display leading-tight text-paper ${tv ? "text-[clamp(1rem,2.2vh,1.55rem)]" : "text-lg"}`}>
+                {player.name}
+              </p>
+              <span
+                className={`mt-1 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                  player.ready ? "bg-yellow text-ink" : "bg-paper/15 text-paper/85"
+                }`}
+              >
+                {player.ready ? (
+                  <>
+                    <Check className="size-3.5" aria-hidden /> LOCKED IN!
+                  </>
+                ) : (
+                  "WRITING…"
+                )}
+              </span>
+            </div>
+            <div className="qp-stage-podium-shadow" />
           </li>
         ))}
       </ul>
@@ -590,9 +649,9 @@ function MatchupStage({
   };
 
   return (
-    <div className="rise flex min-h-0 flex-1 flex-col">
-      {/* Top Prompt Speech-Bubble Card */}
-      <div className="qp-card relative mx-auto w-full max-w-5xl rounded-3xl px-6 py-4 text-center">
+    <div className="rise mx-auto flex min-h-0 w-full max-w-[92%] flex-1 flex-col pb-1">
+      {/* Top 3D-extruded Prompt Marquee Sign */}
+      <div className="qp-card qp-card-3d relative mx-auto w-full max-w-4xl shrink-0 rounded-3xl px-6 py-3 text-center">
         <div className="flex items-center justify-between gap-2 text-xs font-bold tracking-widest text-electric sm:text-sm">
           <span>
             MATCHUP {phase.matchupIndex + 1} OF {phase.matchupTotal}
@@ -609,13 +668,13 @@ function MatchupStage({
                 : `${matchup.votedCount} / ${matchup.voterTotal} VOTED`}
           </span>
         </div>
-        <h2 className={`mt-1 font-display leading-tight text-ink ${tv ? "tv-prompt" : "text-2xl sm:text-4xl"}`}>
+        <h2 className={`mt-1 font-display leading-tight text-ink ${tv ? "text-[clamp(1.6rem,4vh,3.2rem)]" : "text-2xl sm:text-4xl"}`}>
           {matchup.prompt}
         </h2>
       </div>
 
-      {/* Head-to-Head VS Cards */}
-      <div className="relative mt-4 grid min-h-0 flex-1 gap-4 md:grid-cols-2 md:gap-6">
+      {/* Head-to-Head 2D-on-3D Duel Cards Mounted Above 3D Contestant Podiums */}
+      <div className="qp-duel-stage relative mt-4 grid min-h-0 flex-1 gap-6 md:grid-cols-2 md:gap-12 lg:gap-14">
         <AnswerCard
           side="A"
           text={matchup.aText}
@@ -632,9 +691,9 @@ function MatchupStage({
           tv={tv}
         />
 
-        {/* Center VS Badge */}
-        <div className="pointer-events-none absolute top-1/2 left-1/2 z-20 hidden -translate-x-1/2 -translate-y-1/2 md:block">
-          <div className="grid size-16 -rotate-6 place-items-center rounded-full bg-yellow font-display text-3xl text-ink qp-pill">
+        {/* Center 3D-Extruded VS Medallion */}
+        <div className="pointer-events-none absolute top-[42%] left-1/2 z-20 hidden -translate-x-1/2 -translate-y-1/2 md:block">
+          <div className="qp-vs-medallion grid size-16 -rotate-6 place-items-center rounded-full bg-yellow font-display text-3xl text-ink">
             VS
           </div>
         </div>
@@ -757,128 +816,150 @@ function AnswerCard({
   }, [reveal, earned, votes, unanimousWin, side]);
 
   return (
-    <article
-      ref={cardRef}
-      className={`qp-card relative flex min-h-0 flex-col justify-between rounded-3xl p-5 sm:p-6 ${
-        tilt === "left" ? "qp-card-tilt-l" : "qp-card-tilt-r"
-      } ${winner ? "ring-6 ring-yellow" : ""}`}
-    >
-      {/* Top bar: Side badge + Author reveal */}
-      <div className="flex items-center justify-between gap-2">
-        <span className="rounded-xl bg-ink px-3 py-1 font-display text-base text-yellow qp-pill">
-          ANSWER {side}
-        </span>
+    <div className="flex min-h-0 flex-col">
+      <article
+        ref={cardRef}
+        className={`qp-card relative flex min-h-0 flex-1 flex-col justify-between rounded-3xl p-5 sm:p-6 ${
+          tilt === "left" ? "qp-duel-card-l md:pr-12 lg:pr-14" : "qp-duel-card-r md:pl-12 lg:pl-14"
+        } ${winner ? "ring-6 ring-yellow" : ""}`}
+      >
+        {/* Top bar: Side badge + Author reveal */}
+        <div className="flex items-center justify-between gap-2">
+          <span className="rounded-xl bg-ink px-3 py-1 font-display text-base text-yellow qp-pill">
+            ANSWER {side}
+          </span>
 
-        {reveal && author ? (
-          <div className="qp-pop-in flex items-center gap-2 rounded-full bg-yellow py-1 pr-3.5 pl-1.5 text-ink qp-pill">
-            <div ref={authorRef} className={`grid place-items-center ${chomping ? "qp-chomp" : ""}`}>
-              <QuipAvatar
-                seed={author}
-                index={avatarIndexFor(authorPlayer ?? (authorIdx != null ? players[authorIdx] : null), authorIdx ?? 0)}
-                size={tv ? 46 : 36}
-                mood={chomping ? "chomp" : winner || earned > 0 ? "hyped" : "shocked"}
-              />
+          {reveal && author ? (
+            <div className="qp-pop-in flex items-center gap-2 rounded-full bg-yellow py-1 pr-3.5 pl-1.5 text-ink qp-pill">
+              <div ref={authorRef} className={`grid place-items-center ${chomping ? "qp-chomp" : ""}`}>
+                <QuipAvatar
+                  seed={author}
+                  index={avatarIndexFor(authorPlayer ?? (authorIdx != null ? players[authorIdx] : null), authorIdx ?? 0)}
+                  size={tv ? 44 : 36}
+                  mood={chomping ? "chomp" : winner || earned > 0 ? "hyped" : "shocked"}
+                />
+              </div>
+              <span className={`font-display ${tv ? "text-2xl" : "text-lg"}`}>{author}</span>
+              {authorPlayer ? (
+                <span
+                  className={`ml-1 rounded-xl bg-ink px-2.5 py-0.5 font-display tabular-nums text-yellow qp-pill ${
+                    tv ? "text-2xl" : "text-lg"
+                  } ${chomping ? "qp-score-bump" : ""}`}
+                  aria-label={`${author} score`}
+                >
+                  {shownScore}
+                </span>
+              ) : null}
             </div>
-            <span className={`font-display ${tv ? "text-2xl" : "text-lg"}`}>{author}</span>
-            {authorPlayer ? (
-              <span
-                className={`ml-1 rounded-xl bg-ink px-2.5 py-0.5 font-display tabular-nums text-yellow qp-pill ${
-                  tv ? "text-2xl" : "text-lg"
-                } ${chomping ? "qp-score-bump" : ""}`}
-                aria-label={`${author} score`}
-              >
-                {shownScore}
+          ) : null}
+        </div>
+
+        {/* Main Answer Text — huge, high-contrast, generously cleared from center VS badge */}
+        <div className="my-auto py-2 text-center">
+          <p
+            className={`qp-answer-text font-display leading-tight text-ink [overflow-wrap:anywhere] ${
+              tv ? "tv-answer" : "text-4xl sm:text-6xl"
+            }`}
+          >
+            {text}
+          </p>
+        </div>
+
+        {/* Bottom Reveal: Who Voted For This + Points */}
+        {reveal ? (
+          <div className="flex flex-wrap items-end justify-between gap-2 border-t-3 border-ink/15 pt-2.5">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className={`font-bold tracking-widest text-electric ${tv ? "text-sm" : "text-xs"}`}>
+                {voters.length > 0 ? `${votes} VOTE${votes === 1 ? "" : "S"} FROM` : "NO VOTES"}
               </span>
-            ) : null}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {voters.map((voterName, idx) => {
+                  const pIdx = players.findIndex((p) => p.name === voterName);
+                  return (
+                    <span
+                      key={`${voterName}-${idx}`}
+                      className={`qp-pop-in inline-flex items-center gap-1.5 rounded-full bg-electric/15 py-0.5 pr-3 pl-1 font-bold text-ink qp-pill ${
+                        tv ? "text-base" : "text-sm"
+                      }`}
+                      style={{ animationDelay: `${160 + idx * 140}ms` }}
+                    >
+                      <QuipAvatar
+                        seed={voterName}
+                        index={avatarIndexFor(pIdx >= 0 ? players[pIdx] : null, pIdx >= 0 ? pIdx : idx)}
+                        size={tv ? 28 : 24}
+                        mood="happy"
+                      />
+                      {voterName}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+
+            <span
+              ref={pointsRef}
+              className={`qp-pop-in rounded-2xl px-3.5 py-1 font-display tabular-nums qp-pill ${
+                winner ? "bg-green text-ink" : "bg-ink/10 text-ink"
+              } ${tv ? "text-3xl" : "text-xl"}`}
+            >
+              +{points ?? 0}
+            </span>
+          </div>
+        ) : (
+          <div className="h-4" />
+        )}
+
+        {/* Flying points that get gobbled by the author */}
+        {flight ? (
+          <span
+            className={`qp-points-fly pointer-events-none absolute z-40 rounded-2xl bg-green px-3 py-0.5 font-display text-ink qp-pill ${
+              tv ? "text-4xl" : "text-2xl"
+            }`}
+            style={
+              {
+                left: flight.x0,
+                top: flight.y0,
+                "--dx": `${flight.dx}px`,
+                "--dy": `${flight.dy}px`,
+              } as CSSProperties
+            }
+          >
+            +{earned}
+          </span>
+        ) : null}
+
+        {/* Explosive Unanimous JUST SAY IT! Stamp */}
+        {unanimousWin ? (
+          <div className="qp-stamp-slam pointer-events-none absolute top-1/2 left-1/2 z-30 -translate-x-1/2 -translate-y-1/2">
+            <div className="rounded-3xl border-4 border-ink bg-coral px-6 py-3 text-center shadow-[8px_8px_0_0_#0e172a]">
+              <p className={`qp-title leading-none text-yellow whitespace-nowrap ${tv ? "text-6xl" : "text-4xl sm:text-5xl"}`}>
+                JUST SAY IT!
+              </p>
+              <p className="mt-1 font-display text-lg tracking-wider text-paper">
+                UNANIMOUS · 2× POINTS!
+              </p>
+            </div>
           </div>
         ) : null}
-      </div>
+      </article>
 
-      {/* Main Answer Text */}
-      <div className="my-auto py-3 text-center">
-        <p
-          className={`qp-answer-text font-display leading-tight text-ink [overflow-wrap:anywhere] ${
-            tv ? "tv-answer" : "text-4xl sm:text-6xl"
-          }`}
-        >
-          {text}
-        </p>
-      </div>
-
-      {/* Bottom Reveal: Who Voted For This + Points */}
-      {reveal ? (
-        <div className="flex flex-wrap items-end justify-between gap-2 border-t-3 border-ink/15 pt-3">
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <span className={`font-bold tracking-widest text-electric ${tv ? "text-base" : "text-xs"}`}>
-              {voters.length > 0
-                ? `${votes} VOTE${votes === 1 ? "" : "S"} FROM`
-                : "NO VOTES"}
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {voters.map((voterName, idx) => {
-                const pIdx = players.findIndex((p) => p.name === voterName);
-                return (
-                  <span
-                    key={`${voterName}-${idx}`}
-                    className={`qp-pop-in inline-flex items-center gap-1.5 rounded-full bg-electric/15 py-0.5 pr-3 pl-1 font-bold text-ink qp-pill ${
-                      tv ? "text-lg" : "text-sm"
-                    }`}
-                    style={{ animationDelay: `${160 + idx * 140}ms` }}
-                  >
-                    <QuipAvatar seed={voterName} index={avatarIndexFor(pIdx >= 0 ? players[pIdx] : null, pIdx >= 0 ? pIdx : idx)} size={tv ? 32 : 24} mood="happy" />
-                    {voterName}
-                  </span>
-                );
-              })}
-            </div>
-          </div>
-
+      {/* 3D Contestant Duel Podium grounding each Answer Card onto the 3D Studio Stage */}
+      <div className={`qp-duel-podium shrink-0 ${winner ? "is-winner" : ""}`} aria-hidden="true">
+        <div className="qp-duel-podium-rim" />
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-display text-sm tracking-widest uppercase opacity-90 sm:text-base">
+            {reveal && author ? author : `PODIUM ${side}`}
+          </span>
           <span
-            ref={pointsRef}
-            className={`qp-pop-in rounded-2xl px-3.5 py-1 font-display tabular-nums qp-pill ${
-              winner ? "bg-green text-ink" : "bg-ink/10 text-ink"
-            } ${tv ? "text-3xl" : "text-xl"}`}
+            className={`rounded-full px-2.5 py-0.5 font-display text-xs tracking-wider ${
+              winner ? "bg-ink text-yellow" : "bg-paper/15 text-yellow"
+            }`}
           >
-            +{points ?? 0}
+            {reveal ? (winner ? "★ WINNER" : `+${points ?? 0} PTS`) : "IN THE HOT SEAT"}
           </span>
         </div>
-      ) : (
-        <div className="h-6" />
-      )}
-
-      {/* Flying points that get gobbled by the author */}
-      {flight ? (
-        <span
-          className={`qp-points-fly pointer-events-none absolute z-40 rounded-2xl bg-green px-3 py-0.5 font-display text-ink qp-pill ${
-            tv ? "text-4xl" : "text-2xl"
-          }`}
-          style={
-            {
-              left: flight.x0,
-              top: flight.y0,
-              "--dx": `${flight.dx}px`,
-              "--dy": `${flight.dy}px`,
-            } as CSSProperties
-          }
-        >
-          +{earned}
-        </span>
-      ) : null}
-
-      {/* Explosive Unanimous JUST SAY IT! Stamp */}
-      {unanimousWin ? (
-        <div className="qp-stamp-slam pointer-events-none absolute top-1/2 left-1/2 z-30 -translate-x-1/2 -translate-y-1/2">
-          <div className="rounded-3xl border-4 border-ink bg-coral px-6 py-3 text-center shadow-[8px_8px_0_0_#0e172a]">
-            <p className={`qp-title leading-none text-yellow whitespace-nowrap ${tv ? "text-6xl" : "text-4xl sm:text-5xl"}`}>
-              JUST SAY IT!
-            </p>
-            <p className="mt-1 font-display text-lg tracking-wider text-paper">
-              UNANIMOUS · 2× POINTS!
-            </p>
-          </div>
-        </div>
-      ) : null}
-    </article>
+      </div>
+    </div>
   );
 }
 

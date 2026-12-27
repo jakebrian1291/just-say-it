@@ -235,8 +235,8 @@ html.tv-mode body {
 }
 
 .tv-code {
-  height: clamp(5.2rem, 13.5vh, 9.5rem);
-  font-size: clamp(2.8rem, 7.8vh, 5.8rem);
+  height: clamp(3.6rem, 9.8vh, 7.8rem);
+  font-size: clamp(2.2rem, 6.2vh, 5rem);
 }
 
 .tv-prompt {
@@ -578,4 +578,831 @@ html.tv-mode body {
   -webkit-text-stroke: 2px #0e172a;
   paint-order: stroke fill;
   text-shadow: 0 3px 0 #0e172a, 3px 3px 0 #0e172a;
+}
+
+/* ===== 3D GAME-SHOW STUDIO ENVIRONMENT (2D-ON-3D) ===== */
+.qp-studio.has-studio-3d::before,
+.qp-studio.has-studio-3d::after {
+  display: none;
+}
+
+.studio-root {
+  --st-bg-top: #050f30;
+  --st-bg-mid: #1644b8;
+  --st-bg-low: #091a4d;
+  --st-glow: #ffd000;
+  --st-neon: #4bd4ff;
+  --st-beam: rgba(255, 226, 108, 0.28);
+  --st-beam-alt: rgba(84, 214, 255, 0.22);
+  --st-floor-a: rgba(8, 20, 58, 0.96);
+  --st-floor-b: rgba(26, 68, 172, 0.9);
+  --st-floor-line: rgba(135, 220, 255, 0.38);
+  --st-podium: #143284;
+  --st-podium-dark: #09163d;
+  --st-podium-trim: #ffd000;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  perspective: 1050px;
+  background: radial-gradient(ellipse at 50% 34%, var(--st-bg-mid) 0%, var(--st-bg-low) 60%, var(--st-bg-top) 100%);
+}
+
+.studio-theme-blue {
+  --st-bg-top: #050e2e;
+  --st-bg-mid: #1d55db;
+  --st-bg-low: #0b2266;
+  --st-glow: #ffd000;
+  --st-neon: #54d6ff;
+  --st-beam: rgba(255, 226, 110, 0.28);
+  --st-beam-alt: rgba(84, 214, 255, 0.24);
+  --st-floor-a: rgba(7, 18, 52, 0.96);
+  --st-floor-b: rgba(26, 70, 178, 0.88);
+  --st-floor-line: rgba(135, 220, 255, 0.38);
+  --st-podium: #143284;
+  --st-podium-dark: #09163d;
+  --st-podium-trim: #ffd000;
+}
+
+.studio-theme-yellow {
+  --st-bg-top: #5e3300;
+  --st-bg-mid: #ffd000;
+  --st-bg-low: #cf8400;
+  --st-glow: #fff7bd;
+  --st-neon: #ffe866;
+  --st-beam: rgba(255, 252, 215, 0.38);
+  --st-beam-alt: rgba(255, 198, 42, 0.3);
+  --st-floor-a: rgba(56, 30, 3, 0.96);
+  --st-floor-b: rgba(148, 88, 6, 0.88);
+  --st-floor-line: rgba(255, 232, 132, 0.42);
+  --st-podium: #6b3b04;
+  --st-podium-dark: #381e02;
+  --st-podium-trim: #ffe866;
+}
+
+.studio-theme-green {
+  --st-bg-top: #032b15;
+  --st-bg-mid: #1cc764;
+  --st-bg-low: #096b33;
+  --st-glow: #ffd000;
+  --st-neon: #7cffb2;
+  --st-beam: rgba(180, 255, 205, 0.3);
+  --st-beam-alt: rgba(255, 224, 102, 0.25);
+  --st-floor-a: rgba(4, 36, 18, 0.96);
+  --st-floor-b: rgba(14, 106, 52, 0.88);
+  --st-floor-line: rgba(132, 255, 184, 0.38);
+  --st-podium: #095228;
+  --st-podium-dark: #042b14;
+  --st-podium-trim: #7cffb2;
+}
+
+.studio-theme-purple {
+  --st-bg-top: #180640;
+  --st-bg-mid: #8540ff;
+  --st-bg-low: #421394;
+  --st-glow: #ffd000;
+  --st-neon: #ff66c4;
+  --st-beam: rgba(255, 175, 235, 0.3);
+  --st-beam-alt: rgba(255, 214, 92, 0.26);
+  --st-floor-a: rgba(20, 7, 54, 0.96);
+  --st-floor-b: rgba(78, 28, 165, 0.88);
+  --st-floor-line: rgba(232, 155, 255, 0.38);
+  --st-podium: #3c1482;
+  --st-podium-dark: #1d0845;
+  --st-podium-trim: #ffd000;
+}
+
+.studio-camera {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transition: transform 850ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.studio-cam-lobby { transform: translate3d(0, 0, 0) scale(1); }
+.studio-cam-intro { transform: translate3d(0, -1%, 38px) scale(1.035); }
+.studio-cam-writing { transform: translate3d(0, 1%, -8px) rotateX(1.2deg) scale(1.01); }
+.studio-cam-vote { transform: translate3d(0, -0.5%, 24px) scale(1.025); }
+.studio-cam-reveal { transform: translate3d(0, -1%, 40px) scale(1.04); }
+.studio-cam-score { transform: translate3d(0, 0.4%, 6px) scale(1.01); }
+.studio-cam-finale { transform: translate3d(0, -1.5%, 44px) scale(1.045); }
+
+.studio-cyclorama {
+  position: absolute;
+  inset: -6%;
+  background:
+    radial-gradient(ellipse 68% 52% at 50% 38%, rgba(255, 255, 255, 0.22) 0%, transparent 66%),
+    radial-gradient(ellipse 100% 58% at 50% 100%, rgba(6, 12, 32, 0.72) 0%, transparent 62%);
+}
+
+.studio-sunburst {
+  position: absolute;
+  inset: -45%;
+  opacity: 0.42;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 255, 255, 0.1) 0deg 9deg,
+    transparent 9deg 18deg
+  );
+  animation: qp-spin 72s linear infinite;
+  mask-image: radial-gradient(circle at 50% 42%, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.25) 48%, transparent 72%);
+}
+
+.studio-halftone {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(14, 23, 42, 0.12) 1.4px, transparent 1.4px);
+  background-size: 18px 18px;
+  opacity: 0.55;
+}
+
+/* 3D Perspective Studio Ceiling Grid */
+.studio-ceiling-wrap {
+  position: absolute;
+  top: -2vh;
+  left: -12%;
+  right: -12%;
+  height: 18vh;
+  perspective: 680px;
+  perspective-origin: 50% 100%;
+}
+.studio-ceiling {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 0%;
+  transform: rotateX(-64deg);
+  background:
+    linear-gradient(to right, rgba(255, 255, 255, 0.14) 2px, transparent 2px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.12) 2px, transparent 2px),
+    linear-gradient(180deg, rgba(6, 12, 30, 0.85) 0%, rgba(12, 24, 58, 0.4) 100%);
+  background-size: 96px 54px, 96px 54px, 100% 100%;
+  border-bottom: 4px solid rgba(14, 23, 42, 0.7);
+}
+
+/* Angled 3D studio architectural walls */
+.studio-wing {
+  position: absolute;
+  top: 5%;
+  bottom: 24%;
+  width: clamp(110px, 15.5vw, 250px);
+  display: flex;
+  justify-content: space-evenly;
+  align-items: stretch;
+  padding: 20px 14px;
+  background: linear-gradient(180deg, rgba(8, 16, 42, 0.82) 0%, rgba(10, 20, 52, 0.52) 100%);
+  border: 3.5px solid rgba(14, 23, 42, 0.88);
+  box-shadow: inset 0 0 34px rgba(0, 0, 0, 0.55), 0 18px 34px rgba(0, 0, 0, 0.35);
+}
+
+.studio-wing-left {
+  left: -1.5vw;
+  transform-origin: left center;
+  transform: perspective(760px) rotateY(42deg);
+  border-radius: 0 24px 24px 0;
+}
+
+.studio-wing-right {
+  right: -1.5vw;
+  transform-origin: right center;
+  transform: perspective(760px) rotateY(-42deg);
+  border-radius: 24px 0 0 24px;
+}
+
+.studio-column {
+  width: 19%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--st-neon) 0%, rgba(255, 255, 255, 0.85) 50%, var(--st-glow) 100%);
+  opacity: 0.42;
+  box-shadow: 0 0 20px var(--st-neon);
+}
+
+.studio-rail {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--st-neon);
+  opacity: 0.7;
+  box-shadow: 0 0 14px var(--st-neon);
+}
+.studio-rail-top { top: 14px; }
+.studio-rail-bot { bottom: 14px; }
+
+.studio-neon-strip {
+  position: absolute;
+  top: 6%;
+  bottom: 6%;
+  width: 6px;
+  border-radius: 999px;
+  background: var(--st-glow);
+  box-shadow: 0 0 18px var(--st-glow), 0 0 36px var(--st-neon);
+}
+.studio-wing-left .studio-neon-strip { right: 8px; }
+.studio-wing-right .studio-neon-strip { left: 8px; }
+
+/* Curved 3D Marquee Stage Arch */
+.studio-arch-wrap {
+  position: absolute;
+  top: -7vh;
+  left: 50%;
+  width: min(88vw, 1440px);
+  height: 46vh;
+  transform: translateX(-50%);
+}
+
+.studio-arch {
+  position: absolute;
+  inset: 0;
+  border-radius: 50% 50% 0 0 / 75% 75% 0 0;
+  border: 7px solid rgba(14, 23, 42, 0.62);
+  border-bottom: none;
+  box-shadow:
+    inset 0 10px 28px rgba(255, 230, 128, 0.3),
+    0 0 40px rgba(255, 208, 0, 0.2);
+}
+
+.studio-arch-bulbs {
+  position: absolute;
+  top: 9.5vh;
+  left: 9%;
+  right: 9%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.studio-bulb {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: #fff9d6;
+  border: 2px solid #0e172a;
+  box-shadow: 0 0 14px 4px var(--st-glow);
+  animation: studio-bulb-twinkle 1.8s ease-in-out infinite alternate;
+}
+
+/* Overhead 3D Lighting Truss & Volumetric Spotlights */
+.studio-truss-wrap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 46vh;
+}
+
+.studio-truss-bar {
+  position: absolute;
+  top: 0;
+  left: -4%;
+  right: -4%;
+  height: 20px;
+  background:
+    repeating-linear-gradient(60deg, rgba(255, 255, 255, 0.16) 0 4px, transparent 4px 16px),
+    repeating-linear-gradient(-60deg, rgba(255, 255, 255, 0.12) 0 4px, transparent 4px 16px),
+    linear-gradient(180deg, #22325a 0%, #0b1328 100%);
+  border-bottom: 3.5px solid #0e172a;
+  box-shadow: 0 10px 22px rgba(6, 12, 30, 0.6);
+}
+
+.studio-rig {
+  position: absolute;
+  top: 9px;
+  transform-origin: top center;
+}
+.studio-rig-1 { left: 13%; }
+.studio-rig-2 { left: 35%; }
+.studio-rig-3 { right: 35%; }
+.studio-rig-4 { right: 13%; }
+
+.studio-can {
+  position: relative;
+  z-index: 2;
+  width: 36px;
+  height: 24px;
+  margin: 0 auto;
+  border-radius: 6px 6px 13px 13px;
+  background: linear-gradient(180deg, #324675 0%, #0e172a 100%);
+  border: 2.5px solid #0e172a;
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.55);
+}
+.studio-can::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  bottom: -4px;
+  height: 8px;
+  border-radius: 999px;
+  background: #fffbe0;
+  box-shadow: 0 0 20px 7px var(--st-glow);
+}
+
+.studio-beam {
+  position: absolute;
+  top: 15px;
+  left: 50%;
+  width: clamp(200px, 26vw, 420px);
+  height: 84vh;
+  transform-origin: top center;
+  clip-path: polygon(45% 0%, 55% 0%, 100% 100%, 0% 100%);
+  background: linear-gradient(180deg, var(--st-beam) 0%, rgba(255, 255, 255, 0.06) 58%, transparent 100%);
+  filter: blur(4px);
+  transition: transform 900ms cubic-bezier(0.22, 1, 0.36, 1), opacity 600ms ease;
+}
+
+.studio-beam-1 {
+  transform: translateX(-50%) rotate(-18deg);
+  background: linear-gradient(180deg, var(--st-beam-alt) 0%, rgba(255, 255, 255, 0.04) 55%, transparent 100%);
+  animation: studio-beam-sway-l 9s ease-in-out infinite alternate;
+}
+.studio-beam-2 {
+  transform: translateX(-50%) rotate(-6deg);
+  animation: studio-beam-sway-r 7.5s ease-in-out infinite alternate;
+}
+.studio-beam-3 {
+  transform: translateX(-50%) rotate(6deg);
+  animation: studio-beam-sway-l 8s ease-in-out infinite alternate;
+}
+.studio-beam-4 {
+  transform: translateX(-50%) rotate(18deg);
+  background: linear-gradient(180deg, var(--st-beam-alt) 0%, rgba(255, 255, 255, 0.04) 55%, transparent 100%);
+  animation: studio-beam-sway-r 9.5s ease-in-out infinite alternate;
+}
+
+.studio-mode-duel .studio-beam-2 { transform: translateX(-50%) rotate(13deg); opacity: 0.98; }
+.studio-mode-duel .studio-beam-3 { transform: translateX(-50%) rotate(-13deg); opacity: 0.98; }
+.studio-mode-festive .studio-beam {
+  background: linear-gradient(180deg, rgba(255, 218, 64, 0.38) 0%, rgba(255, 240, 150, 0.09) 60%, transparent 100%);
+}
+
+/* Floating 3D studio props */
+.studio-prop {
+  position: absolute;
+  opacity: 0.9;
+  animation: studio-prop-float 6s ease-in-out infinite alternate;
+}
+.studio-prop-star-l { top: 23%; left: 2.6%; width: clamp(36px, 3.6vw, 56px); height: clamp(36px, 3.6vw, 56px); transform: rotate(-14deg); }
+.studio-prop-star-r { top: 20%; right: 2.6%; width: clamp(34px, 3.4vw, 52px); height: clamp(34px, 3.4vw, 52px); transform: rotate(16deg); animation-delay: 1.4s; }
+.studio-prop-cube-l {
+  top: 50%; left: 2%; width: clamp(26px, 2.4vw, 40px); height: clamp(26px, 2.4vw, 40px);
+  border-radius: 9px; background: linear-gradient(135deg, var(--st-neon) 0%, #1e56d9 100%);
+  border: 3px solid #0e172a; box-shadow: 5px 5px 0 #0e172a, 0 12px 20px rgba(14, 23, 42, 0.5);
+  transform: rotate(-18deg); animation-delay: 0.7s;
+}
+.studio-prop-cube-r {
+  top: 47%; right: 2%; width: clamp(26px, 2.4vw, 40px); height: clamp(26px, 2.4vw, 40px);
+  border-radius: 9px; background: linear-gradient(135deg, var(--st-glow) 0%, #ff8c00 100%);
+  border: 3px solid #0e172a; box-shadow: 5px 5px 0 #0e172a, 0 12px 20px rgba(14, 23, 42, 0.5);
+  transform: rotate(22deg); animation-delay: 2.1s;
+}
+
+/* True 3D Perspective Glossy Stage Floor + Raised Circular Stage Platform */
+.studio-floor-wrap {
+  position: absolute;
+  left: -12%;
+  right: -12%;
+  bottom: -3vh;
+  height: 44vh;
+  perspective: 680px;
+  perspective-origin: 50% 0%;
+}
+
+.studio-floor {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 0%;
+  transform: rotateX(66deg);
+  background:
+    radial-gradient(ellipse 68% 82% at 50% 35%, var(--st-floor-b) 0%, var(--st-floor-a) 72%, #050a1e 100%);
+  border-top: 6px solid var(--st-glow);
+  box-shadow:
+    inset 0 20px 52px rgba(255, 224, 102, 0.28),
+    0 -10px 38px rgba(255, 208, 0, 0.34);
+  overflow: hidden;
+}
+
+.studio-floor-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, var(--st-floor-line) 2px, transparent 2px),
+    linear-gradient(to bottom, var(--st-floor-line) 2px, transparent 2px);
+  background-size: 74px 74px;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.5) 78%, transparent 100%);
+}
+
+/* Raised 3D Circular Center Stage Platform */
+.studio-floor-platform {
+  position: absolute;
+  top: 7%;
+  left: 50%;
+  width: 68%;
+  height: 82%;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  border: 8px solid var(--st-glow);
+  background:
+    radial-gradient(circle at 50% 42%, rgba(255, 245, 195, 0.28) 0%, rgba(255, 208, 0, 0.1) 52%, rgba(8, 18, 48, 0.55) 76%);
+  box-shadow:
+    0 18px 0 6px rgba(6, 12, 32, 0.72),
+    0 0 48px rgba(255, 208, 0, 0.34),
+    inset 0 0 36px rgba(84, 214, 255, 0.22);
+}
+
+.studio-floor-platform-inner {
+  position: absolute;
+  inset: 14% 12%;
+  border-radius: 999px;
+  border: 5px solid var(--st-neon);
+  opacity: 0.72;
+  box-shadow: 0 0 28px var(--st-neon);
+}
+
+.studio-floor-pool {
+  position: absolute;
+  top: 16%;
+  width: 26%;
+  height: 58%;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(255, 252, 218, 0.42) 0%, transparent 70%);
+  filter: blur(8px);
+}
+.studio-floor-pool-l { left: 16%; }
+.studio-floor-pool-r { right: 16%; }
+
+/* Vertical 3D stage riser lip */
+.studio-riser-wall {
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: 4.5vh;
+  height: 18px;
+  border-radius: 0 0 50% 50% / 0 0 100% 100%;
+  background: linear-gradient(180deg, var(--st-podium) 0%, var(--st-podium-dark) 100%);
+  border-bottom: 4px solid #0e172a;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6);
+  opacity: 0.88;
+}
+
+.studio-stage-lip {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: 6.2vh;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent 0%, var(--st-neon) 20%, var(--st-glow) 50%, var(--st-neon) 80%, transparent 100%);
+  opacity: 0.88;
+  box-shadow: 0 0 24px var(--st-glow);
+}
+
+/* Outer Left & Right 3D Studio Podiums (background depth cues) */
+.studio-podium {
+  position: absolute;
+  bottom: 5.5vh;
+  width: clamp(84px, 9vw, 138px);
+  height: clamp(76px, 11vh, 126px);
+  transform-style: preserve-3d;
+  opacity: 0.88;
+}
+.studio-podium-left { left: clamp(8px, 1.8vw, 34px); transform: perspective(650px) rotateY(28deg); }
+.studio-podium-right { right: clamp(8px, 1.8vw, 34px); transform: perspective(650px) rotateY(-28deg); }
+
+.studio-podium-top {
+  position: absolute;
+  top: 0;
+  left: -6px;
+  right: -6px;
+  height: 18px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fff6cf 0%, var(--st-podium-trim) 100%);
+  border: 3px solid #0e172a;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+}
+
+.studio-podium-front {
+  position: absolute;
+  top: 14px;
+  left: 4px;
+  right: 4px;
+  bottom: 0;
+  border-radius: 6px 6px 12px 12px;
+  background: linear-gradient(180deg, var(--st-podium) 0%, var(--st-podium-dark) 100%);
+  border: 3px solid #0e172a;
+  box-shadow: 0 12px 24px rgba(5, 10, 28, 0.65);
+  display: grid;
+  place-items: center;
+  padding: 10px;
+}
+
+.studio-podium-screen {
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--st-neon) 0%, var(--st-glow) 100%);
+  opacity: 0.72;
+  border: 2.5px solid #0e172a;
+  box-shadow: inset 0 0 14px rgba(255, 255, 255, 0.5), 0 0 16px var(--st-neon);
+}
+
+.studio-podium-side { display: none; }
+
+.studio-audience {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 5.5vh;
+  background:
+    radial-gradient(circle 22px at 6% 96%, rgba(8, 14, 34, 0.58) 65%, transparent 68%),
+    radial-gradient(circle 26px at 13% 100%, rgba(8, 14, 34, 0.52) 65%, transparent 68%),
+    radial-gradient(circle 21px at 21% 98%, rgba(8, 14, 34, 0.45) 65%, transparent 68%),
+    radial-gradient(circle 24px at 79% 98%, rgba(8, 14, 34, 0.45) 65%, transparent 68%),
+    radial-gradient(circle 26px at 87% 100%, rgba(8, 14, 34, 0.52) 65%, transparent 68%),
+    radial-gradient(circle 22px at 94% 96%, rgba(8, 14, 34, 0.58) 65%, transparent 68%),
+    linear-gradient(180deg, transparent 0%, rgba(6, 11, 28, 0.55) 100%);
+}
+
+.studio-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Lighter matching Phone 3D Studio */
+.studio-root-phone { perspective: 720px; }
+.studio-phone-glow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 90% 42% at 50% 0%, rgba(255, 245, 190, 0.28) 0%, transparent 68%),
+    radial-gradient(rgba(14, 23, 42, 0.1) 1.3px, transparent 1.3px);
+  background-size: 100% 100%, 16px 16px;
+}
+.studio-phone-beams {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 48vh;
+  overflow: hidden;
+}
+.studio-phone-beam {
+  position: absolute;
+  top: -8px;
+  width: 58vw;
+  height: 55vh;
+  clip-path: polygon(44% 0%, 56% 0%, 100% 100%, 0% 100%);
+  background: linear-gradient(180deg, var(--st-beam) 0%, transparent 100%);
+  filter: blur(4px);
+}
+.studio-phone-beam-l { left: -4vw; transform: rotate(-12deg); }
+.studio-phone-beam-r { right: -4vw; transform: rotate(12deg); }
+.studio-phone-floor-wrap {
+  position: absolute;
+  left: -15%;
+  right: -15%;
+  bottom: -2vh;
+  height: 20vh;
+  perspective: 420px;
+  perspective-origin: 50% 0%;
+}
+.studio-phone-floor {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 0%;
+  transform: rotateX(64deg);
+  border-top: 4px solid var(--st-glow);
+  background:
+    linear-gradient(to right, var(--st-floor-line) 1.5px, transparent 1.5px),
+    linear-gradient(to bottom, var(--st-floor-line) 1.5px, transparent 1.5px),
+    linear-gradient(180deg, var(--st-floor-b) 0%, var(--st-floor-a) 100%);
+  background-size: 42px 42px, 42px 42px, 100% 100%;
+  opacity: 0.8;
+}
+
+/* ===== 2D-ON-3D EXTRUDED CARDS & 3D CONTESTANT PODIUMS ===== */
+.qp-card {
+  box-shadow:
+    6px 6px 0 0 #0e172a,
+    0 20px 36px -10px rgba(6, 12, 32, 0.52);
+}
+
+/* Extruded 3D thickness for hero 2D comic placards */
+.qp-card-3d {
+  border-bottom-width: 10px;
+  box-shadow:
+    8px 10px 0 0 #0e172a,
+    0 24px 40px -10px rgba(5, 10, 28, 0.62);
+}
+
+.qp-duel-stage {
+  perspective: 1150px;
+}
+
+@media (min-width: 768px) {
+  .qp-duel-card-l {
+    transform: rotateY(5.5deg) rotate(-0.8deg);
+    transform-origin: right center;
+    transform-style: preserve-3d;
+    border-left-width: 8px;
+    border-bottom-width: 11px;
+    box-shadow:
+      -8px 10px 0 0 #0e172a,
+      0 26px 42px -12px rgba(5, 10, 28, 0.65);
+  }
+  .qp-duel-card-r {
+    transform: rotateY(-5.5deg) rotate(0.8deg);
+    transform-origin: left center;
+    transform-style: preserve-3d;
+    border-right-width: 8px;
+    border-bottom-width: 11px;
+    box-shadow:
+      8px 10px 0 0 #0e172a,
+      0 26px 42px -12px rgba(5, 10, 28, 0.65);
+  }
+}
+
+/* 3D Extruded Contestant Podium (Lobby & Writing open stage!) */
+.qp-stage-podium {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 0;
+}
+
+.qp-stage-podium-avatar {
+  position: relative;
+  z-index: 2;
+  margin-bottom: -10px;
+  filter: drop-shadow(0 8px 10px rgba(8, 15, 36, 0.55));
+}
+
+.qp-stage-podium-desk {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  border-radius: 16px 16px 14px 14px;
+  border: 3.5px solid #0e172a;
+  border-bottom-width: 8px;
+  background: linear-gradient(180deg, #1b3b8c 0%, #0d1d4a 100%);
+  box-shadow:
+    5px 7px 0 0 #0e172a,
+    0 16px 26px -6px rgba(5, 10, 28, 0.68);
+  padding: 14px 10px 10px;
+  text-align: center;
+  color: #fffdf7;
+}
+
+.qp-stage-podium-desk.is-ready {
+  background: linear-gradient(180deg, #1bb85c 0%, #0b6e35 100%);
+}
+
+.qp-stage-podium-rim {
+  position: absolute;
+  top: -7px;
+  left: -6px;
+  right: -6px;
+  height: 14px;
+  border-radius: 999px;
+  border: 3px solid #0e172a;
+  background: linear-gradient(180deg, #fff6c2 0%, #ffd000 100%);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+}
+
+.qp-stage-podium-desk.is-ready .qp-stage-podium-rim {
+  background: linear-gradient(180deg, #d8ffe6 0%, #42f58d 100%);
+  box-shadow: 0 0 18px rgba(66, 245, 141, 0.8), 0 4px 10px rgba(0, 0, 0, 0.4);
+}
+
+.qp-stage-podium-shadow {
+  width: 84%;
+  height: 12px;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: radial-gradient(ellipse, rgba(4, 10, 28, 0.62) 0%, transparent 72%);
+}
+
+/* 3D Duel Podium directly underneath Answer A & Answer B */
+.qp-duel-podium {
+  position: relative;
+  margin: 10px auto 0;
+  width: 78%;
+  border-radius: 14px 14px 18px 18px;
+  border: 3.5px solid #0e172a;
+  border-bottom-width: 8px;
+  background: linear-gradient(180deg, #1a3785 0%, #0b1942 100%);
+  box-shadow:
+    5px 7px 0 0 #0e172a,
+    0 18px 28px -8px rgba(4, 9, 26, 0.72);
+  padding: 12px 16px 8px;
+  color: #fffdf7;
+}
+
+.qp-duel-podium.is-winner {
+  background: linear-gradient(180deg, #ffd000 0%, #e09600 100%);
+  color: #0e172a;
+  box-shadow:
+    5px 7px 0 0 #0e172a,
+    0 0 28px rgba(255, 208, 0, 0.75);
+}
+
+.qp-duel-podium-rim {
+  position: absolute;
+  top: -7px;
+  left: -8px;
+  right: -8px;
+  height: 13px;
+  border-radius: 999px;
+  border: 3px solid #0e172a;
+  background: linear-gradient(180deg, #fff7c8 0%, #ffd000 100%);
+}
+
+.qp-code-block {
+  border: 3.5px solid #0e172a;
+  border-bottom-width: 9px;
+  box-shadow:
+    4px 6px 0 0 #0e172a,
+    0 14px 20px -8px rgba(8, 15, 36, 0.5);
+}
+
+.qp-vs-medallion {
+  border: 4px solid #0e172a;
+  border-bottom-width: 8px;
+  box-shadow:
+    4px 6px 0 0 #0e172a,
+    0 0 30px rgba(255, 208, 0, 0.75);
+}
+
+.qp-leader-card {
+  border-bottom-width: 9px;
+  box-shadow:
+    7px 9px 0 0 #0e172a,
+    0 20px 32px -10px rgba(6, 12, 32, 0.55);
+}
+
+.qp-studio-chyron {
+  border: 3px solid #0e172a;
+  box-shadow:
+    4px 4px 0 0 #0e172a,
+    0 10px 24px -8px rgba(6, 12, 30, 0.55);
+}
+
+.studio-on-air-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #ff476f;
+  box-shadow: 0 0 10px #ff476f;
+  animation: studio-bulb-twinkle 1s ease-in-out infinite alternate;
+}
+
+@keyframes studio-bulb-twinkle {
+  0% { opacity: 0.55; transform: scale(0.9); }
+  100% { opacity: 1; transform: scale(1.12); }
+}
+
+@keyframes studio-beam-sway-l {
+  0% { transform: translateX(-50%) rotate(-19deg); }
+  100% { transform: translateX(-50%) rotate(-11deg); }
+}
+
+@keyframes studio-beam-sway-r {
+  0% { transform: translateX(-50%) rotate(19deg); }
+  100% { transform: translateX(-50%) rotate(11deg); }
+}
+
+@keyframes studio-prop-float {
+  0% { transform: translateY(0px) rotate(-12deg); }
+  100% { transform: translateY(-10px) rotate(10deg); }
+}
+
+@media (max-width: 900px) {
+  .studio-wing,
+  .studio-podium,
+  .studio-prop,
+  .studio-ceiling-wrap {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-camera {
+    transform: none !important;
+    transition: none !important;
+  }
+  .studio-sunburst,
+  .studio-bulb,
+  .studio-beam,
+  .studio-prop,
+  .studio-on-air-dot {
+    animation: none !important;
+  }
 }
