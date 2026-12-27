@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Check, ChevronLeft, ChevronRight, LifeBuoy, Send, Trophy } from "lucide-react";
 import { ACCENT, TimerChip, Wordmark, endsAtOf, useServerNow } from "@/components/game/chrome";
+import { FitText } from "@/components/game/fit-text";
 import { StudioStage, type StudioTheme } from "@/components/game/studio-stage";
 import { usePhaseChime } from "@/components/game/use-chime";
 import { useRoom } from "@/components/game/use-room";
@@ -270,11 +271,12 @@ function Controller({
   const isNeutral = room.phase.name === "lobby" || room.phase.name === "final";
   const phoneTheme: StudioTheme = isNeutral ? "blue" : room.accent;
   const studioClass = `${isNeutral ? "qp-studio qp-studio-blue" : ACCENT[room.accent]} has-studio-3d`;
+  const fitScreen = room.phase.name === "writing" || room.phase.name === "vote" || room.phase.name === "reveal";
 
   return (
-    <main className={`safe-top safe-bottom min-h-dvh ${studioClass}`}>
+    <main className={`${fitScreen ? "qp-phone-fit safe-top safe-bottom" : "safe-top safe-bottom min-h-dvh"} ${studioClass}`}>
       <StudioStage theme={phoneTheme} variant="phone" phase={room.phase.name} />
-      <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 py-4">
+      <div className={`mx-auto flex w-full max-w-md flex-col ${fitScreen ? "h-full min-h-0 px-3 pt-1 pb-1" : "min-h-dvh px-4 py-4"}`}>
         <header className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             {me ? (
@@ -290,7 +292,7 @@ function Controller({
           <TimerChip ms={clock} />
         </header>
 
-        <div className="mt-4 flex flex-1 flex-col">
+        <div className={`${fitScreen ? "mt-1.5 min-h-0" : "mt-4"} flex flex-1 flex-col`}>
           {room.phase.name === "lobby" ? (
             <Waiting room={room} myId={you.playerId} code={code} token={token} run={run} />
           ) : null}
@@ -326,7 +328,7 @@ function Controller({
           {room.phase.name === "final" ? <Rank room={room} you={you} title="Final Results" big /> : null}
         </div>
         {isVip && room.phase.name !== "lobby" ? (
-          <VipShowControls code={code} token={token} room={room} run={run} />
+          <VipShowControls code={code} token={token} room={room} run={run} compact={fitScreen} />
         ) : null}
         {netError ? (
           <p className="mt-3 rounded-2xl bg-coral px-3 py-2 text-center text-sm font-bold text-paper qp-pill">
@@ -451,11 +453,13 @@ function VipShowControls({
   token,
   room,
   run,
+  compact = false,
 }: {
   code: string;
   token: string;
   room: PublicRoom;
   run: ReturnType<typeof useRoom>["run"];
+  compact?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -483,12 +487,12 @@ function VipShowControls({
   }
 
   return (
-    <div className="mt-3">
+    <div className={compact ? "mt-1.5 shrink-0" : "mt-3"}>
       <button
         type="button"
         onClick={() => void go()}
         disabled={busy}
-        className="qp-btn flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-paper font-display text-xl text-ink disabled:opacity-50"
+        className={`qp-btn flex w-full items-center justify-center gap-2 rounded-2xl bg-paper font-display text-xl text-ink disabled:opacity-50 ${compact ? "h-10" : "h-12"}`}
       >
         <span className="rounded-full bg-coral px-2 py-0.5 text-[11px] font-bold tracking-wider text-paper">★ VIP</span>
         {busy ? "…" : label}
@@ -575,7 +579,7 @@ function Writer({
 
   return (
     <form
-      className="flex flex-1 flex-col gap-3 pb-4"
+      className="flex min-h-0 flex-1 flex-col gap-1.5"
       onSubmit={(event) => {
         event.preventDefault();
         if (!complete || sending) return;
@@ -597,15 +601,15 @@ function Writer({
         });
       }}
     >
-      <div className="flex items-center justify-between">
-        <p className="qp-title-sm text-3xl leading-none text-paper">Write four!</p>
+      <div className="flex shrink-0 items-center justify-between">
+        <p className="qp-title-sm text-2xl leading-none text-paper">Write four!</p>
         <span className="rounded-full bg-paper px-3 py-1 text-xs font-bold text-ink qp-pill">
           {filledCount} / {you.prompts.length} DONE
         </span>
       </div>
 
       {prompt ? (
-        <div className="qp-card block rounded-3xl p-4">
+        <div className="qp-card flex min-h-0 flex-1 flex-col rounded-3xl px-3 py-2.5">
           <div className="flex items-center justify-between">
             <span className="rounded-full bg-electric px-2.5 py-0.5 text-xs font-bold tracking-wider text-paper">
               PROMPT {slot + 1} OF {you.prompts.length}
@@ -616,8 +620,8 @@ function Writer({
               </span>
             ) : null}
           </div>
-          <label className="block">
-            <span className="mt-2 block text-[1.875rem] font-bold leading-snug text-ink">{prompt.prompt}</span>
+          <label className="flex min-h-0 flex-1 flex-col">
+            <span className="qp-phone-write-prompt mt-1.5 block font-bold leading-[1.08] text-ink">{prompt.prompt}</span>
             <textarea
               key={prompt.matchupId}
               value={val}
@@ -628,7 +632,7 @@ function Writer({
                 const next = limitAnswerInput(event.target.value);
                 setDrafts((current) => ({ ...current, [prompt.matchupId]: next }));
               }}
-              className="mt-2.5 w-full resize-none rounded-2xl border-3 border-ink bg-ink/5 px-3 py-3 text-[2.25rem] font-bold leading-snug text-ink outline-none [overflow-wrap:anywhere] focus:bg-yellow/15"
+              className="qp-phone-write-answer mt-1.5 min-h-0 w-full flex-1 resize-none rounded-2xl border-3 border-ink bg-ink/5 px-3 py-2 font-bold leading-[1.08] text-ink outline-none [overflow-wrap:anywhere] focus:bg-yellow/15"
             />
           </label>
           <span
@@ -677,18 +681,18 @@ function Writer({
             <button
               type="button"
               onClick={() => offerSafetyQuips(prompt.matchupId)}
-              className="qp-btn mt-2 flex h-11 w-full items-center justify-center gap-1.5 rounded-2xl bg-electric font-display text-lg text-paper"
+              className="qp-btn mt-1.5 flex h-10 w-full shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-electric font-display text-lg text-paper"
             >
               <LifeBuoy className="size-5" aria-hidden /> Stuck? Use a safety quip
             </button>
           )}
 
-          <div className="mt-2 flex items-center gap-2">
+          <div className="mt-1.5 flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => goTo(slot - 1)}
               disabled={slot === 0}
-              className="qp-btn flex h-12 flex-1 items-center justify-center gap-1 rounded-2xl bg-paper font-display text-xl text-ink disabled:opacity-40"
+              className="qp-btn flex h-10 flex-1 items-center justify-center gap-1 rounded-2xl bg-paper font-display text-xl text-ink disabled:opacity-40"
             >
               <ChevronLeft className="size-5" aria-hidden /> Back
             </button>
@@ -706,7 +710,7 @@ function Writer({
               type="button"
               onClick={() => goTo(slot + 1)}
               disabled={slot >= you.prompts.length - 1}
-              className="qp-btn flex h-12 flex-1 items-center justify-center gap-1 rounded-2xl bg-paper font-display text-xl text-ink disabled:opacity-40"
+              className="qp-btn flex h-10 flex-1 items-center justify-center gap-1 rounded-2xl bg-paper font-display text-xl text-ink disabled:opacity-40"
             >
               Next <ChevronRight className="size-5" aria-hidden />
             </button>
@@ -719,7 +723,7 @@ function Writer({
       <button
         type="submit"
         disabled={!complete || sending}
-        className={`qp-btn mt-1 flex h-14 items-center justify-center gap-2 rounded-2xl font-display text-2xl disabled:opacity-45 ${
+        className={`qp-btn flex h-11 shrink-0 items-center justify-center gap-2 rounded-2xl font-display text-2xl disabled:opacity-45 ${
           locked ? "bg-green text-ink" : "bg-yellow text-ink"
         }`}
       >
@@ -763,35 +767,51 @@ function VotePad({
   }
 
   return (
-    <div className="rise flex flex-1 flex-col">
-      <div className="qp-card rounded-3xl p-4">
-        <p className="text-xs font-bold tracking-widest text-electric">THE PROMPT</p>
-        <p className="mt-1 text-[1.875rem] font-bold leading-snug text-ink">{matchup.prompt}</p>
+    <div className="rise flex min-h-0 flex-1 flex-col">
+      <div className="qp-card shrink-0 rounded-2xl px-3 py-1.5">
+        <p className="text-[10px] font-bold tracking-widest text-electric">THE PROMPT</p>
+        <div className="qp-phone-prompt-fit mt-0.5">
+          <FitText
+            as="p"
+            text={matchup.prompt}
+            maxPx={32}
+            minPx={23}
+            className="w-full font-bold leading-[1.06] text-ink"
+          />
+        </div>
       </div>
 
       {you.sittingOut ? (
-        <p className="qp-title-sm mt-4 text-center text-3xl text-paper">You're in this one!</p>
+        <p className="qp-title-sm mt-1 shrink-0 text-center text-xl leading-tight text-paper">You're in this one!</p>
       ) : null}
 
       {readingAnswers && !you.sittingOut ? (
-        <p className="qp-title-sm mt-4 text-center text-2xl text-paper">
+        <p className="qp-title-sm mt-1 shrink-0 text-center text-base leading-tight text-paper">
           Listen up! Voting opens after the host reads both answers.
         </p>
       ) : null}
 
-      <div className="mt-4 grid gap-3.5">
+      <div className="mt-1.5 grid min-h-0 flex-1 grid-rows-2 gap-2">
         {(["a", "b"] as const).map((side) => {
           const text = side === "a" ? matchup.aText : matchup.bText;
           const picked = you.yourVote === side;
           const yours = you.yourSide === side;
           if (!you.canVote) {
             return (
-              <article key={side} className="qp-card rounded-3xl p-4">
-                <span className="inline-block rounded-full bg-ink px-2.5 py-0.5 text-xs font-bold text-paper">
+              <article key={side} className="qp-card flex min-h-0 flex-col rounded-2xl px-3 py-1.5">
+                <span className="inline-block w-fit shrink-0 rounded-full bg-ink px-2 py-0.5 text-[11px] font-bold leading-none text-paper">
                   {side.toUpperCase()}
                   {yours ? " · YOURS" : ""}
                 </span>
-                <p className="mt-2 text-[2.75rem] font-bold leading-snug text-ink [overflow-wrap:anywhere]">{text}</p>
+                <div className="qp-phone-answer-fit mt-1 flex min-h-0 flex-1 items-center justify-center">
+                  <FitText
+                    as="p"
+                    text={text}
+                    maxPx={48}
+                    minPx={34}
+                    className="w-full text-center font-bold leading-[1.02] text-ink [overflow-wrap:anywhere]"
+                  />
+                </div>
               </article>
             );
           }
@@ -800,41 +820,49 @@ function VotePad({
               key={side}
               type="button"
               onClick={() => void pick(side)}
-              className={`qp-btn rounded-3xl p-4 text-left ${
+              className={`qp-btn flex min-h-0 flex-col rounded-2xl px-3 py-1.5 text-left ${
                 picked ? "bg-yellow text-ink" : "bg-paper text-ink"
               }`}
             >
-              <div className="flex items-center justify-between">
-                <span className="rounded-full bg-ink px-2.5 py-0.5 text-xs font-bold text-paper">
+              <div className="flex shrink-0 items-center justify-between">
+                <span className="rounded-full bg-ink px-2 py-0.5 text-[11px] font-bold leading-none text-paper">
                   ANSWER {side.toUpperCase()}
                 </span>
                 {picked ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-green px-2.5 py-0.5 text-xs font-bold text-ink">
-                    <Check className="size-3.5" aria-hidden /> VOTED!
+                  <span className="inline-flex items-center gap-1 rounded-full bg-green px-2 py-0.5 text-[11px] font-bold leading-none text-ink">
+                    <Check className="size-3" aria-hidden /> VOTED!
                   </span>
                 ) : null}
               </div>
-              <span className="mt-2 block text-[2.75rem] font-bold leading-snug [overflow-wrap:anywhere]">{text}</span>
+              <div className="qp-phone-answer-fit mt-1 flex min-h-0 flex-1 items-center justify-center">
+                <FitText
+                  as="span"
+                  text={text}
+                  maxPx={48}
+                  minPx={34}
+                  className="w-full text-center font-bold leading-[1.02] [overflow-wrap:anywhere]"
+                />
+              </div>
             </button>
           );
         })}
       </div>
 
       {you.sittingOut ? (
-        <p className="mt-4 text-center text-base font-bold text-paper">
+        <p className="mt-1 shrink-0 text-center text-sm font-bold leading-tight text-paper">
           No vote this round — eyes on the big screen!
         </p>
       ) : null}
 
       {room.phase.name === "reveal" ? (
-        <div className="mt-4 rounded-2xl bg-ink px-4 py-3 text-center text-paper qp-pill">
-          <p className="font-display text-2xl text-yellow">
+        <div className="mt-1 shrink-0 rounded-2xl bg-ink px-3 py-1.5 text-center text-paper qp-pill">
+          <p className="font-display text-xl leading-tight text-yellow">
             {matchup.unanimous ? "JUST SAY IT! 2X POINTS!" : matchup.tie ? "IT'S A TIE!" : "VOTES ARE IN!"}
           </p>
         </div>
       ) : null}
 
-      {error ? <p className="mt-2 font-bold text-coral">{error}</p> : null}
+      {error ? <p className="mt-1 shrink-0 font-bold text-coral">{error}</p> : null}
     </div>
   );
 }

@@ -1457,3 +1457,23 @@ html.tv-mode body {
   padding-top: 0.5rem;
   padding-bottom: 0.5rem;
 }
+
+/* Phone writing + voting: use the screen height so both answers fit without scrolling. */
+.qp-phone-fit {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  padding-top: max(0.35rem, env(safe-area-inset-top));
+  padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
+}
+.qp-phone-prompt-fit {
+  height: clamp(58px, 13.5dvh, 112px);
+  display: flex;
+  align-items: center;
+}
+.qp-phone-write-prompt {
+  font-size: clamp(1.5rem, 4.6dvh, 1.875rem);
+}
+.qp-phone-write-answer {
+  font-size: clamp(1.75rem, 5.2dvh, 2.25rem);
+}
