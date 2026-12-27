@@ -19,6 +19,7 @@ import {
 } from "@/lib/game/sfx";
 import {
   persistMusicOn,
+  preloadMusic,
   readMusicOn,
   refreshMusicPlayback,
   setMusicDucked,
@@ -49,9 +50,10 @@ function trackForRoom(room: PublicRoom | null, clockMs: number | null): MusicTra
       return "vote";
     case "reveal":
     case "score":
+      return "celebrate";
     case "round3":
     case "final":
-      return "celebrate";
+      return "final";
   }
 }
 
@@ -70,6 +72,7 @@ export function useGameAudio(room: PublicRoom | null, clockMs: number | null, ho
   useEffect(() => {
     const unlock = () => {
       primeAudio();
+      preloadMusic();
       refreshMusicPlayback(trackRef.current);
     };
     window.addEventListener("pointerdown", unlock, { once: true });
