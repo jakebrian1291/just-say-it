@@ -81,15 +81,20 @@ describe("full show", () => {
       if (state.phase.name === "writing") {
         const round = state.rounds[state.phase.roundIndex];
         assert.ok(round);
-        const pool = state.phase.roundIndex >= 2 ? ROUND_THREE_PROMPTS : PROMPTS;
-        for (const matchup of round.matchups) assert.ok(pool.includes(matchup.prompt));
+        if (state.phase.roundIndex < 2) {
+          for (const matchup of round.matchups) assert.ok(PROMPTS.includes(matchup.prompt));
+        } else {
+          for (const matchup of round.matchups) {
+            assert.ok(state.players.some((player) => matchup.prompt.includes(player.name)));
+          }
+        }
         for (const player of state.players) {
           if (player.writingLocked) continue;
           const entries = inbox(state, player.id).map((card, index) => ({
             matchupId: card.matchupId,
             text: `${player.name}-${index}`,
           }));
-          assert.equal(entries.length, 4);
+          assert.equal(entries.length, state.phase.roundIndex >= 2 ? state.players.length : 4);
           assert.equal(applyLock(state, player.id, entries, now).ok, true);
         }
       }
@@ -162,6 +167,81 @@ describe("voting closes early", () => {
       });
       assert.equal(state.phase.name, "reveal");
       assert.equal(matchup.scored, true);
+    });
+  }
+});
+
+describe("personalized round 3", () => {
+  for (const count of [2, 3, 4, 5, 6, 7, 8]) {
+    it(`gives every player one prompt about each contestant with ${count} players`, () => {
+      const state = room(count);
+      let now = 1_000_000;
+      applyStart(state, now);
+      // Finish rounds 1 and 2.
+      for (let step = 0; step < 400; step += 1) {
+        if (state.phase.name === "writing" && state.phase.roundIndex === 2) break;
+        if (state.phase.name === "writing") {
+          for (const player of state.players) {
+            const entries = inbox(state, player.id).map((card) => ({ matchupId: card.matchupId, text: "ok" }));
+            assert.equal(entries.length, 4);
+            applyLock(state, player.id, entries, now);
+          }
+        }
+        if (state.phase.name === "vote" && state.phase.votesOpen === false) {
+          applyOpenVotes(state, state.phase.roundIndex, state.phase.matchupIndex, now);
+        }
+        if (state.phase.name === "final") break;
+        if (!("endsAt" in state.phase)) break;
+        now = state.phase.endsAt;
+        tick(state, now);
+      }
+      assert.equal(state.phase.name, "writing");
+      if (state.phase.name !== "writing") return;
+      assert.equal(state.phase.roundIndex, 2);
+      const writeMs = state.phase.endsAt - now;
+      const expectedWrite = count <= 4 ? 110_000 : Math.round((110_000 * count) / 4);
+      assert.equal(writeMs, expectedWrite);
+
+      const round = state.rounds[2];
+      assert.ok(round);
+      const names = state.players.map((player) => player.name);
+      for (const player of state.players) {
+        const cards = inbox(state, player.id);
+        assert.equal(cards.length, count, player.name);
+        const subjects = names.filter((name) => cards.some((card) => card.prompt.includes(name)));
+        assert.equal(subjects.length, count, `${player.name} subjects ${cards.map((c) => c.prompt).join(" | ")}`);
+      }
+      const byPrompt = new Map<string, number>();
+      let houseSides = 0;
+      for (const matchup of round.matchups) {
+        assert.notEqual(matchup.a.playerId, matchup.b.playerId);
+        byPrompt.set(matchup.prompt, (byPrompt.get(matchup.prompt) ?? 0) + 1);
+        if (matchup.a.playerId === "__house__") {
+          houseSides += 1;
+          assert.ok(matchup.a.text.trim());
+        }
+        if (matchup.b.playerId === "__house__") {
+          houseSides += 1;
+          assert.ok(matchup.b.text.trim());
+        }
+      }
+      assert.equal(byPrompt.size, count);
+      const perSubject = [...byPrompt.values()];
+      assert.ok(perSubject.every((value) => value === perSubject[0]));
+      if (count % 2 === 0) {
+        assert.equal(houseSides, 0);
+        assert.equal(round.matchups.length, (count * count) / 2);
+      } else {
+        assert.equal(houseSides, count);
+        assert.equal(round.matchups.length, (count * (count + 1)) / 2);
+      }
+
+      // Lock requires every personalized prompt.
+      const first = state.players[0]!;
+      const cards = inbox(state, first.id);
+      const partial = cards.slice(1).map((card) => ({ matchupId: card.matchupId, text: "nope" }));
+      const locked = applyLock(state, first.id, partial, now);
+      assert.equal(locked.ok, false);
     });
   }
 });

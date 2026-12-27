@@ -578,13 +578,19 @@ export function hostScript(room: PublicRoom, persona: HostPersona = readHostPers
     }
     return [
       pick(key, [
-        "Round Three! Purple! Three hundred points per vote and the prompts just got weirder. Leave it all on the field.",
-        "It's Round Three! Three hundred points a pop and extra-spicy creative prompts. Everything is still up for grabs!",
+        "Round Three! Purple! Three hundred points per vote, and this time the prompts are about you. Every player gets roasted.",
+        "It's Round Three! Prompts about every contestant, three hundred points a pop. Everything is still up for grabs!",
       ]),
     ];
   }
 
   if (p.name === "writing") {
+    if (p.roundIndex >= 2) {
+      const n = room.players.length;
+      return [
+        `Look at your phones! ${n} prompts, one about each of you. Be funny about your friends, and about yourself.`,
+      ];
+    }
     if (persona === "bombastic") {
       return ["Check your phones! Four prompts each — write the best answers anybody has ever seen!"];
     }

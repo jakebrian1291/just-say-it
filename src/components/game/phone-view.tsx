@@ -302,7 +302,9 @@ function Controller({
                 <p className="mt-1 font-display text-5xl leading-none text-ink">{room.round.title}</p>
                 <p className="mt-3 text-lg font-bold text-ink/80">{room.round.detail}</p>
                 <p className="mt-3 rounded-2xl bg-yellow px-4 py-2 text-sm font-bold text-ink qp-pill">
-                  Four prompts are about to hit your phone!
+                  {room.phase.roundIndex >= 2
+                    ? `${room.players.length} prompts about the players are about to hit your phone!`
+                    : "Four prompts are about to hit your phone!"}
                 </p>
               </div>
             </div>
@@ -603,7 +605,7 @@ function Writer({
       }}
     >
       <div className="flex shrink-0 items-center justify-between">
-        <p className="qp-title-sm text-2xl leading-none text-paper">Write four!</p>
+        <p className="qp-title-sm text-2xl leading-none text-paper">Write {you.prompts.length}!</p>
         <span className="rounded-full bg-paper px-3 py-1 text-xs font-bold text-ink qp-pill">
           {filledCount} / {you.prompts.length} DONE
         </span>
@@ -734,7 +736,7 @@ function Writer({
           </>
         ) : (
           <>
-            <Send className="size-5" aria-hidden /> {sending ? "Sending…" : "Send all four!"}
+            <Send className="size-5" aria-hidden /> {sending ? "Sending…" : `Send all ${you.prompts.length}!`}
           </>
         )}
       </button>

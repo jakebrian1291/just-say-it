@@ -4,8 +4,12 @@ import {
   MIN_PLAYERS,
   PROMPTS,
   PROMPTS_PER_PLAYER,
+  HOUSE_ID,
+  HOUSE_NAME,
   ROUND_THREE,
   ROUND_THREE_PROMPTS,
+  ROUND_THREE_TEMPLATES,
+  SAFETY_QUIPS,
   cleanAnswer,
 } from "./content.ts";
 import type {
@@ -143,13 +147,75 @@ function takePrompts(state: GameState, count: number, roundIndex: number): strin
   return picked;
 }
 
+function writingMs(state: GameState, roundIndex: number) {
+  const n = state.players.length;
+  if (roundIndex < 2 || n <= PROMPTS_PER_PLAYER) return WRITE_MS;
+  return Math.round((WRITE_MS * n) / PROMPTS_PER_PLAYER);
+}
+
+function blankMatchup(id: string, prompt: string, a: string, b: string): Matchup {
+  return {
+    id,
+    prompt,
+    a: { playerId: a, text: a === HOUSE_ID ? houseAnswer() : "" },
+    b: { playerId: b, text: b === HOUSE_ID ? houseAnswer() : "" },
+    votes: {},
+    scored: false,
+    pointsA: 0,
+    pointsB: 0,
+  };
+}
+
+function houseAnswer() {
+  return SAFETY_QUIPS[Math.floor(Math.random() * SAFETY_QUIPS.length)] ?? "A very confident pigeon";
+}
+
+/**
+ * Round 3: one prompt about each contestant, answered by every player.
+ * Even counts pair those answers into head-to-heads about the same person.
+ * Odd counts add one House answer per contestant so each subject still pairs evenly.
+ */
+function dealPersonalizedRound(state: GameState, roundIndex: number): Matchup[] {
+  const players = state.players;
+  const n = players.length;
+  const templates = takeTemplates(state, n);
+  const matchups: Matchup[] = [];
+  for (let subject = 0; subject < n; subject += 1) {
+    const name = players[subject]?.name ?? "Someone";
+    const prompt = (templates[subject] ?? "{name}'s secret talent").replaceAll("{name}", name);
+    const authors = shuffle(players.map((player) => player.id));
+    if (n % 2 === 1) authors.push(HOUSE_ID);
+    for (let i = 0; i + 1 < authors.length; i += 2) {
+      let a = authors[i] ?? "";
+      let b = authors[i + 1] ?? "";
+      if (Math.random() < 0.5) [a, b] = [b, a];
+      matchups.push(blankMatchup(`r${roundIndex}m${matchups.length}`, prompt, a, b));
+    }
+  }
+  return matchups;
+}
+
+function takeTemplates(state: GameState, count: number): string[] {
+  let pool = ROUND_THREE_TEMPLATES.filter((prompt) => !state.usedPrompts.includes(prompt));
+  if (pool.length < count) pool = [...ROUND_THREE_TEMPLATES];
+  const picked = shuffle(pool).slice(0, count);
+  for (const prompt of picked) state.usedPrompts.push(prompt);
+  return picked;
+}
+
 function dealRound(state: GameState, now: number) {
+  const roundIndex = state.rounds.length;
+  if (roundIndex >= 2) {
+    state.rounds.push({ matchups: orderMatchups(dealPersonalizedRound(state, roundIndex)) });
+    for (const player of state.players) player.writingLocked = false;
+    state.phase = { name: "intro", roundIndex, endsAt: now + INTRO_MS };
+    return;
+  }
   const ids = state.players.map((player) => player.id);
   let pairs = shuffle(buildPairs(ids)).map(([a, b]) => (Math.random() < 0.5 ? [a, b] : [b, a])) as [
     string,
     string,
   ][];
-  const roundIndex = state.rounds.length;
   const prompts = takePrompts(state, pairs.length, roundIndex);
   const matchups: Matchup[] = pairs.map(([a, b], index) => ({
     id: `r${roundIndex}m${index}`,
@@ -257,8 +323,8 @@ export function applyLock(
   if (!wrote.ok) return wrote;
   if (state.phase.name !== "writing") return { ok: false, message: "Writing just closed." };
   const cards = inbox(state, playerId);
-  if (cards.length !== PROMPTS_PER_PLAYER || cards.some((card) => !card.text.trim())) {
-    return { ok: false, message: "Fill in all four first." };
+  if (cards.length === 0 || cards.some((card) => !card.text.trim())) {
+    return { ok: false, message: `Fill in all ${cards.length || PROMPTS_PER_PLAYER} first.` };
   }
   const player = state.players.find((item) => item.id === playerId);
   if (!player) return { ok: false, message: "You're not in this room." };
@@ -377,7 +443,11 @@ function advanceOne(state: GameState, now: number): boolean {
   const phase = state.phase;
   if (!isTimed(phase) || now < phase.endsAt) return false;
   if (phase.name === "intro") {
-    state.phase = { name: "writing", roundIndex: phase.roundIndex, endsAt: now + WRITE_MS };
+    state.phase = {
+      name: "writing",
+      roundIndex: phase.roundIndex,
+      endsAt: now + writingMs(state, phase.roundIndex),
+    };
     return true;
   }
   if (phase.name === "writing") {
@@ -443,6 +513,7 @@ export function applyAdvance(state: GameState, now: number): Result {
 }
 
 function playerName(state: GameState, playerId: string) {
+  if (playerId === HOUSE_ID) return HOUSE_NAME;
   return state.players.find((player) => player.id === playerId)?.name ?? "Someone";
 }
 

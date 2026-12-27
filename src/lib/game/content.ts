@@ -83,7 +83,7 @@ export interface RoundDef {
 export const ROUND_THREE: RoundDef = {
   title: "Round 3",
   kicker: "Purple",
-  detail: "Four harder prompts. Every vote is worth 300.",
+  detail: "Prompts about every player. Every vote is worth 300.",
   pointsPerVote: 300,
   accent: "purple",
 };
@@ -191,6 +191,49 @@ export const PROMPTS = [
   "Something you should not teach a parrot",
   "The title of a self-help book for goldfish",
   "A sport where the trophy is an apology",
+];
+
+export const HOUSE_ID = "__house__";
+export const HOUSE_NAME = "The House";
+
+/** Round 3 templates. {name} is replaced with a contestant's name. */
+export const ROUND_THREE_TEMPLATES = [
+  "{name}'s secret talent nobody asked about",
+  "The worst superpower for {name}",
+  "What {name} yells when the Wi-Fi dies",
+  "A rejected campaign slogan for {name}",
+  "{name}'s autobiography, written by enemies",
+  "The weirdest thing in {name}'s fridge",
+  "A warning label made just for {name}",
+  "What {name} would name a pet rock",
+  "{name}'s excuse for being late again",
+  "The movie title of {name}'s life",
+  "Something {name} should never be trusted with",
+  "{name}'s terrible idea for a side hustle",
+  "What {name} whispers to the GPS",
+  "A holiday invented by {name}",
+  "{name}'s go-to karaoke disaster",
+  "The real reason {name} is banned from karaoke",
+  "A slogan for {name}'s imaginary restaurant",
+  "What {name} keeps in a locked drawer",
+  "{name}'s most suspicious browser tab",
+  "The award {name} would win by accident",
+  "A pep talk {name} gives a houseplant",
+  "What {name} would say to a dragon",
+  "{name}'s rejected yearbook quote",
+  "The worst gift {name} could regift",
+  "A sport {name} would invent out of spite",
+  "What {name}'s group chat calls {name}",
+  "{name}'s plan if the power goes out",
+  "The cereal mascot based on {name}",
+  "Something {name} would laminate",
+  "{name}'s opening line at a silent auction",
+  "A law {name} would pass immediately",
+  "What {name} orders when nobody is looking",
+  "{name}'s backup career, honestly",
+  "The theme song that plays when {name} enters",
+  "A museum plaque about {name}",
+  "What {name} would bring to a desert island",
 ];
 
 export const ROUND_THREE_PROMPTS = [
