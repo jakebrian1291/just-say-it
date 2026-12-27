@@ -617,7 +617,7 @@ function Writer({
             ) : null}
           </div>
           <label className="block">
-            <span className="mt-2 block text-xl font-bold leading-snug text-ink">{prompt.prompt}</span>
+            <span className="mt-2 block text-[1.875rem] font-bold leading-snug text-ink">{prompt.prompt}</span>
             <textarea
               key={prompt.matchupId}
               value={val}
@@ -628,7 +628,7 @@ function Writer({
                 const next = limitAnswerInput(event.target.value);
                 setDrafts((current) => ({ ...current, [prompt.matchupId]: next }));
               }}
-              className="mt-2.5 w-full resize-none rounded-2xl border-3 border-ink bg-ink/5 px-3 py-2.5 text-2xl font-bold leading-snug text-ink outline-none [overflow-wrap:anywhere] focus:bg-yellow/15"
+              className="mt-2.5 w-full resize-none rounded-2xl border-3 border-ink bg-ink/5 px-3 py-3 text-[2.25rem] font-bold leading-snug text-ink outline-none [overflow-wrap:anywhere] focus:bg-yellow/15"
             />
           </label>
           <span
@@ -766,7 +766,7 @@ function VotePad({
     <div className="rise flex flex-1 flex-col">
       <div className="qp-card rounded-3xl p-4">
         <p className="text-xs font-bold tracking-widest text-electric">THE PROMPT</p>
-        <p className="mt-1 text-xl font-bold leading-snug text-ink">{matchup.prompt}</p>
+        <p className="mt-1 text-[1.875rem] font-bold leading-snug text-ink">{matchup.prompt}</p>
       </div>
 
       {you.sittingOut ? (
@@ -791,7 +791,7 @@ function VotePad({
                   {side.toUpperCase()}
                   {yours ? " · YOURS" : ""}
                 </span>
-                <p className="mt-2 text-3xl font-bold leading-snug text-ink [overflow-wrap:anywhere]">{text}</p>
+                <p className="mt-2 text-[2.75rem] font-bold leading-snug text-ink [overflow-wrap:anywhere]">{text}</p>
               </article>
             );
           }
@@ -814,7 +814,7 @@ function VotePad({
                   </span>
                 ) : null}
               </div>
-              <span className="mt-2 block text-3xl font-bold leading-snug [overflow-wrap:anywhere]">{text}</span>
+              <span className="mt-2 block text-[2.75rem] font-bold leading-snug [overflow-wrap:anywhere]">{text}</span>
             </button>
           );
         })}

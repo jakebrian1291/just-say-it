@@ -1406,3 +1406,54 @@ html.tv-mode body {
     animation: none !important;
   }
 }
+
+/* ===== BIG, CLEARLY VISIBLE CONTESTANTS ON THE PODIUMS ===== */
+/* Characters stand mostly above the podium and use the empty stage height. */
+.qp-podium-grid .qp-stage-podium-avatar {
+  z-index: 3;
+  margin-bottom: -12px;
+}
+.qp-podium-grid .qp-stage-podium-avatar svg {
+  width: var(--qp-contestant-size) !important;
+  height: var(--qp-contestant-size) !important;
+}
+
+/* Lobby: one row (2-4 players) has the whole stage height to fill. */
+.qp-podium-grid-open {
+  --qp-contestant-size: clamp(96px, 21vh, 250px);
+}
+/* Lobby: two rows (5-8 players) split the stage height. */
+.qp-podium-grid-crowded {
+  --qp-contestant-size: clamp(72px, 14.5vh, 180px);
+}
+/* Writing: the title takes some of the top, desks are taller. */
+.qp-podium-grid-writing.qp-podium-grid-open {
+  --qp-contestant-size: clamp(96px, 22vh, 260px);
+}
+.qp-podium-grid-writing.qp-podium-grid-crowded {
+  --qp-contestant-size: clamp(72px, 14vh, 170px);
+}
+
+/* Keep the top-left logo clear of the overhead lighting truss. */
+.tv-stage .qp-tv-header {
+  margin-top: clamp(16px, 2.4vh, 28px);
+}
+
+/* Bigger prompt sign: give the question room to be huge. */
+.qp-prompt-card .qp-prompt-fit {
+  line-height: 1.06;
+}
+/* Fixed-height prompt area so the question can grow into it (short prompts huge, long ones wrap). */
+.qp-prompt-fit {
+  height: clamp(92px, 14.5vh, 170px);
+}
+/* Slimmer duel podiums leave more room for big answer text. */
+.qp-duel-podium {
+  margin-top: 6px;
+  padding: 5px 16px 4px;
+  border-bottom-width: 6px;
+}
+.qp-prompt-card {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
