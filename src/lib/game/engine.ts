@@ -429,6 +429,8 @@ export function tick(state: GameState, now: number) {
 
 export function applyAdvance(state: GameState, now: number): Result {
   if (state.phase.name === "lobby") return { ok: false, message: "Start the game first." };
+  // Votes reveal automatically once every eligible voter has voted, or when the voting timer ends.
+  if (state.phase.name === "vote") return { ok: true };
   if (state.phase.name === "final") return { ok: false, message: "The show's over." };
   if (state.phase.name === "round3") {
     state.phase = { name: "final" };

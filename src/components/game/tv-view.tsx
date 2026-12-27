@@ -74,6 +74,8 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
 
   async function primary() {
     if (!token || !room || !you || you.role !== "host") return;
+    // Voting reveals itself when everyone has voted or the timer ends.
+    if (room.phase.name === "vote") return;
     primeAudio();
     playUiClick();
     setBusy(true);
@@ -194,7 +196,7 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
           <Wordmark tv={tvMode} />
           <span className="rounded-2xl bg-ink px-3.5 py-1 font-display text-sm tracking-wider text-yellow qp-pill sm:text-base">
             {room.round
-              ? `${room.round.title.toUpperCase()} · ${room.round.kicker}`
+              ? room.round.title.toUpperCase()
               : room.phase.name === "final"
                 ? "FINALE"
                 : `ROOM ${room.code}`}
@@ -787,7 +789,7 @@ function AnswerCard({
     if (earned <= 0) return;
     const timers: number[] = [];
     const steps = Math.max(1, Math.min(votes || 1, 8));
-    const flyAt = unanimousWin ? 2600 : 1500;
+    const flyAt = unanimousWin ? 700 : 280;
     const flyMs = 850;
     timers.push(
       window.setTimeout(() => {
@@ -1274,16 +1276,18 @@ function HostControls({
           {resetArmed ? "Tap again to reset" : "Reset"}
         </button>
       ) : null}
-      <button
-        type="button"
-        onClick={onPrimary}
-        disabled={disabled}
-        className={`qp-btn rounded-2xl bg-yellow font-display text-ink disabled:opacity-45 ${
-          tv ? "h-14 px-8 text-3xl" : "h-12 px-6 text-2xl"
-        }`}
-      >
-        {busy ? "…" : label}
-      </button>
+      {room.phase.name !== "vote" ? (
+        <button
+          type="button"
+          onClick={onPrimary}
+          disabled={disabled}
+          className={`qp-btn rounded-2xl bg-yellow font-display text-ink disabled:opacity-45 ${
+            tv ? "h-14 px-8 text-3xl" : "h-12 px-6 text-2xl"
+          }`}
+        >
+          {busy ? "…" : label}
+        </button>
+      ) : null}
     </div>
   );
 }

@@ -299,7 +299,6 @@ function Controller({
           {room.phase.name === "intro" && room.round ? (
             <div className="rise flex flex-1 flex-col justify-center">
               <div className="qp-card rounded-3xl p-6 text-center">
-                <p className="text-xs font-bold tracking-widest text-electric">{room.round.kicker}</p>
                 <p className="mt-1 font-display text-5xl leading-none text-ink">{room.round.title}</p>
                 <p className="mt-3 text-lg font-bold text-ink/80">{room.round.detail}</p>
                 <p className="mt-3 rounded-2xl bg-yellow px-4 py-2 text-sm font-bold text-ink qp-pill">
@@ -487,6 +486,7 @@ function VipShowControls({
   }
 
   return (
+    phase === "vote" ? null : (
     <div className={compact ? "mt-1.5 shrink-0" : "mt-3"}>
       <button
         type="button"
@@ -501,6 +501,7 @@ function VipShowControls({
         <p className="mt-2 rounded-2xl bg-coral px-3 py-2 text-center text-sm font-bold text-paper qp-pill">{note}</p>
       ) : null}
     </div>
+    )
   );
 }
 
@@ -620,7 +621,7 @@ function Writer({
               </span>
             ) : null}
           </div>
-          <label className="flex min-h-0 flex-1 flex-col">
+          <label className="flex min-h-[7.25rem] flex-1 flex-col">
             <span className="qp-phone-write-prompt mt-1.5 block font-bold leading-[1.08] text-ink">{prompt.prompt}</span>
             <textarea
               key={prompt.matchupId}
@@ -632,7 +633,7 @@ function Writer({
                 const next = limitAnswerInput(event.target.value);
                 setDrafts((current) => ({ ...current, [prompt.matchupId]: next }));
               }}
-              className="qp-phone-write-answer mt-1.5 min-h-0 w-full flex-1 resize-none rounded-2xl border-3 border-ink bg-ink/5 px-3 py-2 font-bold leading-[1.08] text-ink outline-none [overflow-wrap:anywhere] focus:bg-yellow/15"
+              className="qp-phone-write-answer mt-1.5 min-h-[4.5rem] w-full flex-1 resize-none rounded-2xl border-3 border-ink bg-ink/5 px-3 py-2 font-bold leading-[1.08] text-ink outline-none [overflow-wrap:anywhere] focus:bg-yellow/15"
             />
           </label>
           <span
@@ -646,7 +647,7 @@ function Writer({
 
           {/* Safety quips: prewritten funny answers for when you're stuck */}
           {safetyOpen === prompt.matchupId ? (
-            <div className="mt-2 rounded-2xl border-3 border-ink bg-yellow/25 p-2.5">
+            <div className="mt-2 min-h-0 shrink overflow-y-auto rounded-2xl border-3 border-ink bg-yellow/25 p-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold tracking-widest text-electric">SAFETY QUIPS · PICK ONE</span>
                 <button
@@ -781,14 +782,19 @@ function VotePad({
         </div>
       </div>
 
+      {readingAnswers ? (
+        <div className="mt-3 flex min-h-0 flex-1 flex-col items-center justify-center px-2 text-center">
+          <p className="qp-title-sm text-3xl leading-tight text-paper">
+            Listen up!
+          </p>
+          <p className="qp-title-sm mt-2 text-2xl leading-tight text-paper">
+            The answers show up after the host reads them.
+          </p>
+        </div>
+      ) : (
+      <>
       {you.sittingOut ? (
         <p className="qp-title-sm mt-1 shrink-0 text-center text-xl leading-tight text-paper">You're in this one!</p>
-      ) : null}
-
-      {readingAnswers && !you.sittingOut ? (
-        <p className="qp-title-sm mt-1 shrink-0 text-center text-base leading-tight text-paper">
-          Listen up! Voting opens after the host reads both answers.
-        </p>
       ) : null}
 
       <div className="mt-1.5 grid min-h-0 flex-1 grid-rows-2 gap-2">
@@ -863,6 +869,8 @@ function VotePad({
       ) : null}
 
       {error ? <p className="mt-1 shrink-0 font-bold text-coral">{error}</p> : null}
+      </>
+      )}
     </div>
   );
 }
