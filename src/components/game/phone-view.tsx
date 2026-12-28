@@ -140,7 +140,7 @@ export function PhoneScreen({ code }: { code: string }) {
 
 function Shell({ children }: { children: string }) {
   return (
-    <main className="qp-studio qp-studio-blue has-studio-3d grid min-h-dvh place-items-center px-6 text-center">
+    <main className="qp-phone qp-studio qp-studio-blue has-studio-3d grid min-h-dvh place-items-center px-6 text-center">
       <StudioStage theme="blue" variant="phone" />
       <div className="qp-card rounded-3xl px-7 py-6">
         <p className="font-display text-3xl text-ink">{children}</p>
@@ -169,7 +169,7 @@ function JoinForm({
   onJoin: () => void;
 }) {
   return (
-    <main className="qp-studio qp-studio-blue has-studio-3d safe-top safe-bottom min-h-dvh px-4 py-6">
+    <main className="qp-phone qp-studio qp-studio-blue has-studio-3d safe-top safe-bottom min-h-dvh px-4 py-6">
       <StudioStage theme="blue" variant="phone" />
       <div className="mx-auto flex min-h-[calc(100dvh-3rem)] w-full max-w-md flex-col">
         <div className="flex items-center justify-between">
@@ -276,7 +276,7 @@ function Controller({
   const writing = room.phase.name === "writing";
 
   return (
-    <main className={`${fitScreen ? "qp-phone-fit safe-top safe-bottom" : "safe-top safe-bottom min-h-dvh"} ${studioClass}`}>
+    <main className={`qp-phone ${fitScreen ? "qp-phone-fit safe-top safe-bottom" : "safe-top safe-bottom min-h-dvh"} ${studioClass}`}>
       <StudioStage theme={phoneTheme} variant="phone" phase={room.phase.name} />
       {room.paused ? <PausedNotice /> : null}
       <div className={`mx-auto flex w-full max-w-md flex-col ${fitScreen ? "h-full min-h-0 px-3 pt-1 pb-1" : "min-h-dvh px-4 py-4"}`}>
@@ -744,9 +744,34 @@ function Writer({
       }}
     >
       {prompt ? (
-        <div className="qp-card flex min-h-0 flex-1 flex-col rounded-3xl px-3 pt-1.5 pb-2">
-          <label className="flex min-h-0 flex-1 flex-col">
-            <span className="qp-phone-write-prompt mt-1 block shrink-0 font-bold leading-[1.06] text-ink">{prompt.prompt}</span>
+        <div className="qp-phone-write flex min-h-0 flex-1 flex-col">
+          {/* Question at the top, with Back and progress beside it so Back stays available. */}
+          <div className="flex shrink-0 items-center justify-between gap-2 px-1">
+            <button
+              type="button"
+              onClick={() => goTo(slot - 1)}
+              disabled={slot === 0}
+              className="qp-phone-write-back flex h-8 items-center gap-0.5 rounded-full bg-paper/90 pr-3 pl-1.5 text-sm font-bold text-ink disabled:opacity-0"
+            >
+              <ChevronLeft className="size-4" aria-hidden /> Back
+            </button>
+            <div className="flex items-center gap-1.5" aria-label={"Question " + (slot + 1) + " of " + you.prompts.length}>
+              {you.prompts.map((item, index) => (
+                <span
+                  key={item.matchupId}
+                  className={
+                    "size-2.5 rounded-full border-2 border-paper " +
+                    (index === slot ? "bg-paper" : (drafts[item.matchupId] ?? "").trim() ? "bg-paper/55" : "bg-transparent")
+                  }
+                />
+              ))}
+            </div>
+          </div>
+          <p className="qp-phone-write-prompt mt-1.5 block shrink-0 px-1 font-bold leading-[1.12] text-paper">{prompt.prompt}</p>
+
+          {/* The white box is only for typing the answer. */}
+          <label className="qp-phone-write-box mt-2.5 flex min-h-0 flex-1 flex-col rounded-2xl border-3 border-ink bg-paper px-3 pt-2 pb-1.5">
+            <span className="sr-only">Your answer</span>
             <textarea
               key={prompt.matchupId}
               ref={answerRef}
@@ -758,50 +783,22 @@ function Writer({
                 const next = limitAnswerInput(event.target.value);
                 setDrafts((current) => ({ ...current, [prompt.matchupId]: next }));
               }}
-              className="qp-phone-write-answer mt-1 min-h-[4.5rem] w-full flex-1 resize-none rounded-2xl border-3 border-ink bg-ink/5 px-3 py-1.5 font-bold leading-[1.08] text-ink outline-none [overflow-wrap:anywhere] focus:bg-yellow/15"
+              className="qp-phone-write-answer min-h-[4rem] w-full flex-1 resize-none bg-transparent font-bold leading-[1.15] text-ink outline-none [overflow-wrap:anywhere] placeholder:text-ink/40"
             />
+            <span
+              className={
+                "mt-0.5 block shrink-0 text-right text-xs font-bold leading-tight tabular-nums " +
+                (ANSWER_MAX - answerLength(val) <= 5 ? "text-coral" : "text-ink/55")
+              }
+              aria-live="polite"
+            >
+              {Math.max(0, ANSWER_MAX - answerLength(val))} left
+            </span>
           </label>
-          <span
-            className={`mt-0.5 block shrink-0 text-right text-sm font-bold leading-tight tabular-nums ${
-              ANSWER_MAX - answerLength(val) <= 5 ? "text-coral" : "text-ink/55"
-            }`}
-            aria-live="polite"
-          >
-            {Math.max(0, ANSWER_MAX - answerLength(val))} left
-          </span>
 
-          <div className="mt-1 flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => goTo(slot - 1)}
-              disabled={slot === 0}
-              className="qp-btn flex h-10 flex-1 items-center justify-center gap-1 rounded-2xl bg-paper font-display text-xl text-ink disabled:opacity-40"
-            >
-              <ChevronLeft className="size-5" aria-hidden /> Back
-            </button>
-            <div className="flex items-center gap-1.5 px-1" aria-hidden>
-              {you.prompts.map((item, index) => (
-                <span
-                  key={item.matchupId}
-                  className={`size-3 rounded-full border-2 border-ink ${
-                    index === slot ? "bg-electric" : (drafts[item.matchupId] ?? "").trim() ? "bg-green" : "bg-paper"
-                  }`}
-                />
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => goTo(slot + 1)}
-              disabled={slot >= you.prompts.length - 1}
-              className="qp-btn flex h-10 flex-1 items-center justify-center gap-1 rounded-2xl bg-paper font-display text-xl text-ink disabled:opacity-40"
-            >
-              Next <ChevronRight className="size-5" aria-hidden />
-            </button>
-          </div>
-
-          {/* Safety quips sit underneath the Back / Next row. Picking one puts it in the answer box above, still editable. */}
+          {/* Safety quip choices open between the answer box and the buttons. Picking one puts it in the answer box, still editable. */}
           {safetyOpen === prompt.matchupId ? (
-            <div className="mt-1.5 min-h-0 shrink overflow-y-auto rounded-2xl border-3 border-ink bg-yellow/25 p-2">
+            <div className="mt-2 min-h-0 shrink overflow-y-auto rounded-2xl border-3 border-ink bg-paper p-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold tracking-widest text-electric">SAFETY QUIPS · PICK ONE</span>
                 <button
@@ -818,7 +815,7 @@ function Writer({
                     key={quip}
                     type="button"
                     onClick={() => useSafetyQuip(prompt.matchupId, quip)}
-                    className="qp-btn rounded-xl bg-paper px-3 py-1.5 text-left text-lg font-bold leading-tight text-ink"
+                    className="qp-btn rounded-xl border-2 border-ink/15 bg-ink/5 px-3 py-1.5 text-left text-base font-bold leading-tight text-ink"
                   >
                     {quip}
                   </button>
@@ -832,15 +829,26 @@ function Writer({
                 Show me three more
               </button>
             </div>
-          ) : (
+          ) : null}
+
+          {/* Underneath: safety quips on the left, a big Next on the right. */}
+          <div className="mt-2.5 flex shrink-0 items-stretch gap-2.5">
             <button
               type="button"
-              onClick={() => offerSafetyQuips(prompt.matchupId)}
-              className="qp-btn mt-1.5 flex h-10 w-full shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-electric font-display text-lg text-paper"
+              onClick={() => (safetyOpen === prompt.matchupId ? setSafetyOpen(null) : offerSafetyQuips(prompt.matchupId))}
+              className="qp-btn flex h-14 flex-1 items-center justify-center gap-1.5 rounded-2xl bg-electric px-2 text-center font-display text-base leading-tight text-paper"
             >
-              <LifeBuoy className="size-5" aria-hidden /> Stuck? Use a safety quip
+              <LifeBuoy className="size-5 shrink-0" aria-hidden /> Safety quips
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => goTo(slot + 1)}
+              disabled={slot >= you.prompts.length - 1}
+              className="qp-btn flex h-14 flex-[1.35] items-center justify-center gap-1 rounded-2xl bg-paper font-display text-2xl text-ink disabled:opacity-40"
+            >
+              Next <ChevronRight className="size-6" aria-hidden />
+            </button>
+          </div>
         </div>
       ) : null}
 
@@ -923,7 +931,7 @@ function GroupedVotePad({
           {matchup.subjectName ? "FINAL ROUND · ABOUT " + matchup.subjectName.toUpperCase() : "THE PROMPT"}
         </p>
         <div className="qp-phone-prompt-fit mt-0.5">
-          <FitText as="p" text={matchup.prompt} maxPx={32} minPx={20} className="w-full font-bold leading-[1.06] text-ink" />
+          <FitText as="p" text={matchup.prompt} maxPx={24} minPx={17} className="w-full font-bold leading-[1.06] text-ink" />
         </div>
       </div>
 
@@ -1035,8 +1043,8 @@ function VotePad({
           <FitText
             as="p"
             text={matchup.prompt}
-            maxPx={32}
-            minPx={23}
+            maxPx={24}
+            minPx={17}
             className="w-full font-bold leading-[1.06] text-ink"
           />
         </div>
@@ -1078,8 +1086,8 @@ function VotePad({
                   <FitText
                     as="p"
                     text={text}
-                    maxPx={48}
-                    minPx={34}
+                    maxPx={32}
+                    minPx={22}
                     className="w-full text-center font-bold leading-[1.02] text-ink [overflow-wrap:anywhere]"
                   />
                 </div>
@@ -1109,8 +1117,8 @@ function VotePad({
                 <FitText
                   as="span"
                   text={text}
-                  maxPx={48}
-                  minPx={34}
+                  maxPx={32}
+                  minPx={22}
                   className="w-full text-center font-bold leading-[1.02] [overflow-wrap:anywhere]"
                 />
               </div>

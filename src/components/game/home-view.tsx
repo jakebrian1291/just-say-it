@@ -66,7 +66,7 @@ export function HomeView() {
   }
 
   return (
-    <main className="qp-studio qp-studio-blue has-studio-3d min-h-dvh px-4 py-6 sm:px-8 sm:py-10">
+    <main className="qp-home qp-studio qp-studio-blue has-studio-3d min-h-dvh px-4 py-6 sm:px-8 sm:py-10">
       <StudioStage theme="blue" variant="home" phase="lobby" />
       <div className="mx-auto flex w-full max-w-5xl flex-col">
         <div className="flex flex-wrap items-center justify-between gap-4">

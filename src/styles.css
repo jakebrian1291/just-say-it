@@ -2212,3 +2212,45 @@ body { overscroll-behavior-y: none; }
 @media (max-width: 520px) {
   .lib-fb-bowl { right: auto; left: 50%; width: auto; height: 92%; transform: translate(-50%, -50%); }
 }
+
+/* ===== Midnight phone update: smaller phone fonts + simplified writing screen ===== */
+/* Phone controller: noticeably smaller type, still readable. TV screens are untouched. */
+.qp-phone .text-6xl { font-size: 2.5rem; }
+.qp-phone .text-5xl { font-size: 2.1rem; }
+.qp-phone .text-4xl { font-size: 1.7rem; }
+.qp-phone .text-3xl { font-size: 1.4rem; }
+.qp-phone .text-2xl { font-size: 1.2rem; }
+.qp-phone .text-xl { font-size: 1.05rem; }
+.qp-phone .text-lg { font-size: 0.95rem; }
+.qp-phone .text-base { font-size: 0.9rem; }
+.qp-phone .qp-title { font-size: 3rem; }
+.qp-phone .qp-title-sm { font-size: 1.35rem; }
+/* Home page on a phone-sized screen */
+@media (max-width: 640px) {
+  .qp-home .text-4xl { font-size: 1.7rem; }
+  .qp-home .text-3xl { font-size: 1.4rem; }
+  .qp-home .text-2xl { font-size: 1.2rem; }
+  .qp-home .text-xl { font-size: 1.05rem; }
+  .qp-home .text-lg { font-size: 0.95rem; }
+  .qp-home .qp-title { font-size: 3.1rem; }
+}
+
+/* Writing screen: question on the studio background, white box only for the answer */
+.qp-phone .qp-phone-write-prompt {
+  font-size: clamp(1.2rem, 3.3dvh, 1.45rem);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+.qp-phone .qp-phone-write-answer {
+  font-size: clamp(1.0625rem, 2.6dvh, 1.2rem);
+}
+.qp-phone-write-box { box-shadow: 4px 5px 0 0 rgba(11, 11, 12, 0.85); }
+.qp-phone-write-box:focus-within { box-shadow: 4px 5px 0 0 #d7263d; }
+.qp-phone-write-back { box-shadow: 2px 2px 0 0 rgba(11, 11, 12, 0.7); }
+/* Next stays big even with the smaller phone type */
+.qp-phone .qp-phone-write .font-display.text-2xl { font-size: 1.6rem; }
+
+/* Short phones: tighten spacing so everything fits without scrolling */
+@media (max-height: 700px) {
+  .qp-phone .qp-phone-write-prompt { font-size: 1.15rem; }
+  .qp-phone-write-box { margin-top: 0.4rem; }
+}
