@@ -250,7 +250,7 @@ export interface RoundDef {
 
 export const ROUND_THREE: RoundDef = {
   title: "Round 3",
-  kicker: "Purple",
+  kicker: "Black",
   detail: "Prompts about every player. Every vote is worth 300.",
   pointsPerVote: 300,
   accent: "purple",
@@ -259,14 +259,14 @@ export const ROUND_THREE: RoundDef = {
 export const LIVE_ROUNDS: RoundDef[] = [
   {
     title: "Round 1",
-    kicker: "Yellow",
+    kicker: "Red",
     detail: "Four prompts each. A vote is worth 100.",
     pointsPerVote: 100,
     accent: "yellow",
   },
   {
     title: "Round 2",
-    kicker: "Green",
+    kicker: "Teal",
     detail: "Four more. Every vote is worth 200.",
     pointsPerVote: 200,
     accent: "green",

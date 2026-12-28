@@ -131,8 +131,8 @@ export function StudioStage({
           <svg viewBox="0 0 64 64" className="size-full drop-shadow-[0_10px_14px_rgba(14,23,42,0.45)]">
             <polygon
               points="32,4 40,22 60,24 45,38 49,58 32,48 15,58 19,38 4,24 24,22"
-              fill="#ffd000"
-              stroke="#0e172a"
+              fill="#ffffff"
+              stroke="#0b0b0c"
               strokeWidth="4"
               strokeLinejoin="round"
             />
@@ -142,8 +142,8 @@ export function StudioStage({
           <svg viewBox="0 0 64 64" className="size-full drop-shadow-[0_10px_14px_rgba(14,23,42,0.45)]">
             <polygon
               points="32,4 40,22 60,24 45,38 49,58 32,48 15,58 19,38 4,24 24,22"
-              fill="#ff476f"
-              stroke="#0e172a"
+              fill="#d7263d"
+              stroke="#0b0b0c"
               strokeWidth="4"
               strokeLinejoin="round"
             />
@@ -234,28 +234,28 @@ function StudioAtmosphereCanvas({ theme, festive }: { theme: StudioTheme; festiv
 
     const paletteRgb: Record<StudioTheme, [number, number, number][]> = {
       blue: [
-        [1.0, 0.85, 0.18],
-        [0.45, 0.86, 1.0],
-        [1.0, 0.99, 0.94],
-        [1.0, 0.35, 0.5],
+        [0.84, 0.15, 0.24],
+        [0.06, 0.62, 0.58],
+        [1.0, 1.0, 1.0],
+        [0.84, 0.15, 0.24],
       ],
       yellow: [
-        [1.0, 0.99, 0.92],
-        [1.0, 0.9, 0.45],
-        [1.0, 0.82, 0.2],
-        [0.85, 0.62, 0.05],
+        [1.0, 1.0, 1.0],
+        [1.0, 0.85, 0.87],
+        [1.0, 1.0, 1.0],
+        [0.06, 0.62, 0.58],
       ],
       green: [
-        [0.86, 0.99, 0.9],
-        [0.62, 1.0, 0.78],
-        [0.3, 0.85, 0.5],
-        [0.08, 0.55, 0.28],
+        [1.0, 1.0, 1.0],
+        [0.83, 0.96, 0.95],
+        [1.0, 1.0, 1.0],
+        [0.84, 0.15, 0.24],
       ],
       purple: [
-        [0.95, 0.9, 1.0],
-        [0.85, 0.65, 1.0],
-        [0.66, 0.42, 1.0],
-        [0.42, 0.2, 0.8],
+        [0.84, 0.15, 0.24],
+        [0.06, 0.62, 0.58],
+        [1.0, 1.0, 1.0],
+        [0.84, 0.15, 0.24],
       ],
     };
 

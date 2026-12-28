@@ -14,7 +14,7 @@ export type LibraryGame = {
   tags: string[];
   href: string | null;
   external?: boolean;
-  art: "just-say-it" | "bible-jeopardy" | "generic";
+  art: "just-say-it" | "bible-jeopardy" | "hot-seat" | "generic";
 };
 
 export const LIBRARY_GAMES: LibraryGame[] = [
@@ -37,5 +37,16 @@ export const LIBRARY_GAMES: LibraryGame[] = [
     tags: ["Phones + TV", "Buzzers"],
     href: null,
     art: "bible-jeopardy",
+  },
+  {
+    id: "hot-seat",
+    title: "Hot Seat",
+    titleLines: ["Hot", "Seat"],
+    kicker: "Party game · bluff or tell the truth",
+    blurb: "One player takes the Hot Seat, answers trivia, and tries to bluff past everyone else.",
+    tags: ["Phones + TV", "Bluffing"],
+    href: "https://hot-seat.apps.grok.bot/",
+    external: true,
+    art: "hot-seat",
   },
 ];

@@ -14,7 +14,7 @@ export const Route = createRootRoute({
         name: "description",
         content: "A phone-and-TV party game. Four prompts a player. Yellow, then green, then purple.",
       },
-      { name: "theme-color", content: "#1847c6" },
+      { name: "theme-color", content: "#0b0b0c" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-title", content: "Just Say It" },
@@ -26,7 +26,7 @@ export const Route = createRootRoute({
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Lilita+One&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Lilita+One&family=Playfair+Display:ital,wght@0,700;0,800;1,700;1,800&display=swap",
       },
       { rel: "stylesheet", href: appCss },
       { rel: "manifest", href: "/__grok/manifest.webmanifest" },

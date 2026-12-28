@@ -350,7 +350,7 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
         <button
           type="button"
           onClick={unlockAudio}
-          className="qp-pop-in fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 cursor-pointer items-center gap-2.5 rounded-full border-4 border-ink bg-yellow px-6 py-3 font-display text-lg tracking-wide text-ink shadow-[6px_6px_0_0_#0e172a] transition hover:scale-105 active:scale-95 sm:text-xl"
+          className="qp-pop-in fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 cursor-pointer items-center gap-2.5 rounded-full border-4 border-ink bg-yellow px-6 py-3 font-display text-lg tracking-wide text-ink shadow-[6px_6px_0_0_#0b0b0c] transition hover:scale-105 active:scale-95 sm:text-xl"
         >
           <Volume2 className="size-6 shrink-0" aria-hidden />
           <span>Tap anywhere to turn on Host Voice &amp; Music</span>
@@ -526,7 +526,7 @@ function LobbyStage({
                 JOIN ON YOUR PHONE · ENTER ROOM CODE
               </p>
               <p className={`mt-0.5 font-semibold text-ink/75 ${tv ? "text-xs sm:text-sm" : "text-xs sm:text-sm"}`}>
-                2–8 players · 4 prompts/round · Yellow (100) → Green (200) → Purple (300)
+                2–8 players · 4 prompts/round · Red (100) → Teal (200) → Black (300)
               </p>
             </div>
             <div className="flex items-center gap-2 sm:gap-2.5">
@@ -1190,7 +1190,7 @@ function AnswerCard({
         {/* Explosive Unanimous JUST SAY IT! Stamp */}
         {unanimousWin ? (
           <div className="qp-stamp-slam pointer-events-none absolute top-1/2 left-1/2 z-30 -translate-x-1/2 -translate-y-1/2">
-            <div className="rounded-3xl border-4 border-ink bg-coral px-6 py-3 text-center shadow-[8px_8px_0_0_#0e172a]">
+            <div className="rounded-3xl border-4 border-ink bg-coral px-6 py-3 text-center shadow-[8px_8px_0_0_#0b0b0c]">
               <p className={`qp-title leading-none text-yellow whitespace-nowrap ${tv ? "text-6xl" : "text-4xl sm:text-5xl"}`}>
                 JUST SAY IT!
               </p>
@@ -1237,7 +1237,7 @@ function ScoreboardStage({ room, title, tv }: { room: PublicRoom; title: string;
         <h2 className={`qp-title leading-none text-paper ${tv ? "text-5xl" : "text-3xl sm:text-5xl"}`}>
           {title}
         </h2>
-        <span className="rounded-full border-3 border-ink bg-paper px-4 py-1 font-display text-sm tracking-wider text-ink shadow-[3px_3px_0_0_#0e172a] sm:text-base">
+        <span className="rounded-full border-3 border-ink bg-paper px-4 py-1 font-display text-sm tracking-wider text-ink shadow-[3px_3px_0_0_#0b0b0c] sm:text-base">
           LEADERBOARD
         </span>
       </div>

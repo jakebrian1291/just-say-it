@@ -40,7 +40,7 @@ export function Wordmark({
       <div className="inline-block -rotate-2 select-none">
         <h1 className="qp-title text-6xl leading-[0.86] sm:text-8xl">
           <span className="block text-paper">JUST</span>
-          <span className="block text-yellow">SAY IT!</span>
+          <span className="supe-italic block">SAY IT!</span>
         </h1>
       </div>
     );
@@ -48,7 +48,7 @@ export function Wordmark({
   return (
     <div className="inline-flex -rotate-2 items-center gap-1.5 select-none">
       <p className={"qp-title-sm leading-none text-paper " + (tv ? "text-4xl" : "text-2xl")}>
-        JUST <span className="text-yellow">SAY IT!</span>
+        JUST <span className="supe-italic">SAY IT!</span>
       </p>
     </div>
   );

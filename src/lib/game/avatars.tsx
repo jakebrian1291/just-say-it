@@ -14,14 +14,14 @@ interface AvatarPalette {
 }
 
 const PALETTES: AvatarPalette[] = [
-  { body: "#ff5c7c", shade: "#d9365b", cheek: "#ff9eb2", shape: "bean", accessory: "tuft" },
-  { body: "#38bdf8", shade: "#0284c7", cheek: "#7dd3fc", shape: "puff", accessory: "antennae" },
-  { body: "#facc15", shade: "#ca8a04", cheek: "#fef08a", shape: "pill", accessory: "spikes" },
-  { body: "#4ade80", shade: "#16a34a", cheek: "#86efac", shape: "square", accessory: "tuft" },
-  { body: "#c084fc", shade: "#9333ea", cheek: "#e9d5ff", shape: "drop", accessory: "horns" },
-  { body: "#fb923c", shade: "#ea580c", cheek: "#fed7aa", shape: "pear", accessory: "cap" },
-  { body: "#2dd4bf", shade: "#0d9488", cheek: "#99f6e4", shape: "cloud", accessory: "bow" },
-  { body: "#f472b6", shade: "#db2777", cheek: "#fbcfe8", shape: "star", accessory: "antennae" },
+  { body: "#d7263d", shade: "#8e1124", cheek: "#f28a99", shape: "bean", accessory: "tuft" },
+  { body: "#0f9d94", shade: "#0a5f5a", cheek: "#7fd4cd", shape: "puff", accessory: "antennae" },
+  { body: "#ffffff", shade: "#c9c9cc", cheek: "#f3b9c1", shape: "pill", accessory: "spikes" },
+  { body: "#2a2a2e", shade: "#0b0b0c", cheek: "#d7263d", shape: "square", accessory: "tuft" },
+  { body: "#9e1428", shade: "#5e0b18", cheek: "#e8748a", shape: "drop", accessory: "horns" },
+  { body: "#ffffff", shade: "#c9c9cc", cheek: "#9fdcd7", shape: "pear", accessory: "cap" },
+  { body: "#14b8ad", shade: "#0b6f69", cheek: "#a6e6e1", shape: "cloud", accessory: "bow" },
+  { body: "#3a3a40", shade: "#1a1a1d", cheek: "#0f9d94", shape: "star", accessory: "antennae" },
 ];
 
 function hashSeed(input: string): number {
@@ -39,7 +39,7 @@ export function avatarPaletteFor(seed: string, index?: number): AvatarPalette {
 }
 
 function BodyShape({ shape, body, shade }: { shape: AvatarPalette["shape"]; body: string; shade: string }) {
-  const stroke = "#0e172a";
+  const stroke = "#0b0b0c";
   switch (shape) {
     case "bean":
       return (
@@ -103,10 +103,10 @@ function BodyShape({ shape, body, shade }: { shape: AvatarPalette["shape"]; body
 }
 
 function Accessory({ kind, winner }: { kind: AvatarPalette["accessory"]; winner?: boolean }) {
-  const stroke = "#0e172a";
+  const stroke = "#0b0b0c";
   if (winner) {
     return (
-      <path d="M30 22 L34 6 L44 15 L50 4 L56 15 L66 6 L70 22 Z" fill="#ffd000" stroke={stroke} strokeWidth="4" strokeLinejoin="round" />
+      <path d="M30 22 L34 6 L44 15 L50 4 L56 15 L66 6 L70 22 Z" fill="#ffffff" stroke={stroke} strokeWidth="4" strokeLinejoin="round" />
     );
   }
   switch (kind) {
@@ -116,16 +116,16 @@ function Accessory({ kind, winner }: { kind: AvatarPalette["accessory"]; winner?
       return (
         <>
           <path d="M38 18 L32 8" stroke={stroke} strokeWidth="4" strokeLinecap="round" />
-          <circle cx="31" cy="7" r="4.5" fill="#ffd000" stroke={stroke} strokeWidth="3.5" />
+          <circle cx="31" cy="7" r="4.5" fill="#ffffff" stroke={stroke} strokeWidth="3.5" />
           <path d="M62 18 L68 8" stroke={stroke} strokeWidth="4" strokeLinecap="round" />
-          <circle cx="69" cy="7" r="4.5" fill="#ffd000" stroke={stroke} strokeWidth="3.5" />
+          <circle cx="69" cy="7" r="4.5" fill="#ffffff" stroke={stroke} strokeWidth="3.5" />
         </>
       );
     case "horns":
       return (
         <>
-          <path d="M30 24 L22 10 L38 18 Z" fill="#fef08a" stroke={stroke} strokeWidth="4" strokeLinejoin="round" />
-          <path d="M70 24 L78 10 L62 18 Z" fill="#fef08a" stroke={stroke} strokeWidth="4" strokeLinejoin="round" />
+          <path d="M30 24 L22 10 L38 18 Z" fill="#ffffff" stroke={stroke} strokeWidth="4" strokeLinejoin="round" />
+          <path d="M70 24 L78 10 L62 18 Z" fill="#ffffff" stroke={stroke} strokeWidth="4" strokeLinejoin="round" />
         </>
       );
     case "spikes":
@@ -135,11 +135,11 @@ function Accessory({ kind, winner }: { kind: AvatarPalette["accessory"]; winner?
         <g transform="translate(50 16)">
           <path d="M0 0 L-12 -7 L-10 7 Z" fill="#ff5c7c" stroke={stroke} strokeWidth="3.5" strokeLinejoin="round" />
           <path d="M0 0 L12 -7 L10 7 Z" fill="#ff5c7c" stroke={stroke} strokeWidth="3.5" strokeLinejoin="round" />
-          <circle cx="0" cy="0" r="4" fill="#ffd000" stroke={stroke} strokeWidth="3" />
+          <circle cx="0" cy="0" r="4" fill="#ffffff" stroke={stroke} strokeWidth="3" />
         </g>
       );
     case "cap":
-      return <path d="M30 22 C36 10, 64 10, 70 22 L78 24 L28 24 Z" fill="#1e56d9" stroke={stroke} strokeWidth="4" strokeLinejoin="round" />;
+      return <path d="M30 22 C36 10, 64 10, 70 22 L78 24 L28 24 Z" fill="#0b0b0c" stroke={stroke} strokeWidth="4" strokeLinejoin="round" />;
     default:
       return null;
   }
@@ -161,7 +161,7 @@ export function QuipAvatar({
   style?: CSSProperties;
 }) {
   const palette = avatarPaletteFor(seed, index);
-  const stroke = "#0e172a";
+  const stroke = "#0b0b0c";
   const cls = className ? "shrink-0 select-none " + className : "shrink-0 select-none";
 
   return (
@@ -186,15 +186,15 @@ export function QuipAvatar({
         </>
       )}
       {mood === "shocked" ? (
-        <ellipse cx="50" cy="64" rx="7" ry="8" fill="#0e172a" />
+        <ellipse cx="50" cy="64" rx="7" ry="8" fill="#0b0b0c" />
       ) : mood === "chomp" ? (
         <g className="qp-mouth-chomp">
-          <ellipse cx="50" cy="65" rx="15" ry="12" fill="#0e172a" stroke={stroke} strokeWidth="3.5" />
+          <ellipse cx="50" cy="65" rx="15" ry="12" fill="#0b0b0c" stroke={stroke} strokeWidth="3.5" />
           <ellipse cx="50" cy="71" rx="8" ry="4" fill="#ff5c7c" />
         </g>
       ) : mood === "hyped" || mood === "winner" ? (
         <>
-          <path d="M36 58 Q50 76 64 58 Z" fill="#0e172a" stroke={stroke} strokeWidth="3.5" strokeLinejoin="round" />
+          <path d="M36 58 Q50 76 64 58 Z" fill="#0b0b0c" stroke={stroke} strokeWidth="3.5" strokeLinejoin="round" />
           <path d="M43 66 Q50 71 57 66" fill="#ff5c7c" />
         </>
       ) : mood === "happy" ? (

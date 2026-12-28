@@ -6,35 +6,44 @@ import { LIBRARY_GAMES, type LibraryGame } from "@/lib/game/library";
 function JustSayItArt() {
   return (
     <div className="lib-art lib-art-jsi" aria-hidden="true">
-      <span className="lib-ring lib-ring-a" />
-      <span className="lib-ring lib-ring-b" />
-      <div className="lib-bubble lib-bubble-a">
-        <span>My group chat</span>
-      </div>
-      <div className="lib-bubble lib-bubble-b">
-        <span>Just say it!</span>
+      <div className="lib-jsi-screen">
+        <img src="/library/just-say-it-lobby.webp" alt="" loading="lazy" />
       </div>
     </div>
   );
 }
 
 function BibleJeopardyArt() {
+  const cats = ["Church History", "Painted & Carved", "Bible or The Chosen?"];
   const values = ["200", "400", "600", "800", "1000"];
   return (
     <div className="lib-art lib-art-bj" aria-hidden="true">
-      <span className="lib-ring lib-ring-c" />
       <div className="lib-bj-board">
-        {[0, 1, 2].map((col) => (
-          <div key={col} className="lib-bj-col">
-            <span className="lib-bj-cat" />
-            {values.slice(col, col + 3).map((v, i) => (
+        {cats.map((cat, col) => (
+          <div key={cat} className="lib-bj-col">
+            <span className="lib-bj-cat">{cat}</span>
+            {values.slice(col === 1 ? 1 : 0, col === 1 ? 4 : 3).map((val, i) => (
               <span key={i} className="lib-bj-cell">
-                {v}
+                {val}
               </span>
             ))}
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+function HotSeatArt() {
+  return (
+    <div className="lib-art lib-art-hs" aria-hidden="true">
+      <span className="lib-hs-glow" />
+      <span className="lib-hs-flame lib-hs-flame-back">&#128293;</span>
+      <span className="lib-hs-flame lib-hs-flame-main">&#128293;</span>
+      <span className="lib-hs-flame lib-hs-flame-small">&#128293;</span>
+      <span className="lib-hs-ember lib-hs-ember-a" />
+      <span className="lib-hs-ember lib-hs-ember-b" />
+      <span className="lib-hs-ember lib-hs-ember-c" />
     </div>
   );
 }
@@ -51,6 +60,7 @@ function GenericArt() {
 const ART: Record<LibraryGame["art"], () => ReactNode> = {
   "just-say-it": JustSayItArt,
   "bible-jeopardy": BibleJeopardyArt,
+  "hot-seat": HotSeatArt,
   generic: GenericArt,
 };
 
@@ -62,7 +72,7 @@ function BannerBody({ game, index }: { game: LibraryGame; index: number }) {
       <div className="lib-banner-copy">
         <span className="lib-kicker">
           <span className="lib-kicker-num">{String(index + 1).padStart(2, "0")}</span>
-          {game.kicker}
+          <span className="lib-kicker-text">{game.kicker}</span>
         </span>
         <h2 className="lib-title">
           {game.titleLines

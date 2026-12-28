@@ -40,7 +40,7 @@ function CharacterPicker({
               onPick(index);
             }}
             className={`flex items-center justify-center rounded-2xl border-3 border-ink p-1.5 transition ${
-              selected ? "bg-yellow shadow-[3px_3px_0_0_#0e172a]" : "bg-paper/80"
+              selected ? "bg-yellow shadow-[3px_3px_0_0_#0b0b0c]" : "bg-paper/80"
             }`}
           >
             <QuipAvatar seed={`pick-${index}`} index={index} size={size} mood={selected ? "hyped" : "happy"} />
