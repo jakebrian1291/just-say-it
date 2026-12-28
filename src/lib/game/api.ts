@@ -5,10 +5,14 @@ import {
   applyAddPlayer,
   applyAdvance,
   applyOpenVotes,
+  applyPick,
+  applyShowAnswer,
   applyDrafts,
   applyKick,
   applyLock,
   applyMature,
+  applyPause,
+  isPaused,
   applyRematch,
   applyStart,
   applyVote,
@@ -106,14 +110,36 @@ function parseAction(input: unknown): RoomAction | null {
     }
     case "vote":
       return record.side === "a" || record.side === "b" ? { type: "vote", code, token, side: record.side } : null;
+    case "pick":
+      return Array.isArray(record.picks) && record.picks.every((item) => typeof item === "number")
+        ? { type: "pick", code, token, picks: record.picks as number[] }
+        : null;
     case "advance":
       return { type: "advance", code, token };
     case "openVotes":
       return typeof record.roundIndex === "number" && typeof record.matchupIndex === "number"
         ? { type: "openVotes", code, token, roundIndex: record.roundIndex, matchupIndex: record.matchupIndex }
         : null;
+    case "showAnswer":
+      return typeof record.roundIndex === "number" &&
+        typeof record.matchupIndex === "number" &&
+        typeof record.shown === "number" &&
+        Number.isInteger(record.shown) &&
+        record.shown >= 1 &&
+        record.shown <= 8
+        ? {
+            type: "showAnswer",
+            code,
+            token,
+            roundIndex: record.roundIndex,
+            matchupIndex: record.matchupIndex,
+            shown: record.shown,
+          }
+        : null;
     case "rematch":
       return { type: "rematch", code, token };
+    case "pause":
+      return typeof record.paused === "boolean" ? { type: "pause", code, token, paused: record.paused } : null;
     case "mature":
       return typeof record.mature === "boolean" ? { type: "mature", code, token, mature: record.mature } : null;
     default:
@@ -211,6 +237,7 @@ async function commit(
   token: string,
   as: SyncInput["as"],
   change: (room: Loaded, now: number) => { ok: true } | { ok: false; message: string; rejoin?: boolean },
+  allowWhilePaused = false,
 ): Promise<ClientResult> {
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const room = await load(code);
@@ -223,7 +250,10 @@ async function commit(
     const beforeState = JSON.stringify(room.state);
     const beforeSecrets = JSON.stringify(room.secrets);
     tick(room.state, now);
-    const changed = change(room, now);
+    const changed =
+      !allowWhilePaused && isPaused(room.state)
+        ? ({ ok: false, message: "The game is paused. The VIP can resume it." } as const)
+        : change(room, now);
     const stateMoved = JSON.stringify(room.state) !== beforeState;
     const secretsMoved = JSON.stringify(room.secrets) !== beforeSecrets;
     if (!changed.ok) {
@@ -292,7 +322,7 @@ export const syncRoom = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<ClientResult> => {
     try {
       return await serial(() =>
-        commit(data.code, data.token, data.as, () => ({ ok: true })),
+        commit(data.code, data.token, data.as, () => ({ ok: true }), true),
       );
     } catch (error) {
       console.error(error);
@@ -355,6 +385,14 @@ async function runAction(action: RoomAction): Promise<ClientResult> {
     });
   }
 
+  if (action.type === "pick") {
+    return commit(action.code, action.token, "player", (room, now) => {
+      const playerId = room.secrets.tokens[action.token];
+      if (!playerId) return { ok: false, message: "You're not in this room.", rejoin: true };
+      return applyPick(room.state, playerId, action.picks, now);
+    });
+  }
+
   if (action.type === "drafts" || action.type === "lock" || action.type === "vote") {
     return commit(action.code, action.token, "player", (room, now) => {
       const playerId = room.secrets.tokens[action.token];
@@ -383,6 +421,10 @@ async function runAction(action: RoomAction): Promise<ClientResult> {
       }
       return { ok: true };
     }
+    if (action.type === "pause") {
+      if (!isVip) return { ok: false, message: "Only the VIP (first player) can pause the game." };
+      return applyPause(room.state, action.paused, now);
+    }
     if (action.type === "start") return applyStart(room.state, now);
     if (action.type === "mature") return applyMature(room.state, action.mature);
     if (action.type === "advance") return applyAdvance(room.state, now);
@@ -390,6 +432,10 @@ async function runAction(action: RoomAction): Promise<ClientResult> {
       if (!isHost) return { ok: false, message: "Only the host screen can do that." };
       return applyOpenVotes(room.state, action.roundIndex, action.matchupIndex, now);
     }
+    if (action.type === "showAnswer") {
+      if (!isHost) return { ok: false, message: "Only the host screen can do that." };
+      return applyShowAnswer(room.state, action.roundIndex, action.matchupIndex, action.shown);
+    }
     return applyRematch(room.state);
-  });
+  }, action.type === "pause");
 }

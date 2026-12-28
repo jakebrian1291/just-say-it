@@ -8,6 +8,11 @@ const RECENT_LIMIT = 10;
 const TTS_FETCH_TIMEOUT_MS = 6000;
 const LINE_PAUSE_MS = 220;
 
+/** Longest one spoken line may take before we treat it as finished, so a stalled voice can't freeze the show. */
+function lineWatchdogMs(text: string): number {
+  return Math.max(12_000, 6_000 + text.length * 220);
+}
+
 const recentLines: string[] = [];
 
 let generation = 0;
@@ -15,7 +20,13 @@ let resumeTimer: number | null = null;
 let pauseTimer: number | null = null;
 let cachedVoice: SpeechSynthesisVoice | null = null;
 let audioUnlocked = false;
-let pendingScript: { lines: string[]; persona: HostPersona; onDone?: HostScriptDone } | null = null;
+let pendingScript: {
+  lines: string[];
+  persona: HostPersona;
+  onDone?: HostScriptDone;
+  onLineEnd?: HostLineEnd;
+  offset: number;
+} | null = null;
 let currentDone: HostScriptDone | null = null;
 
 /**
@@ -26,6 +37,19 @@ let currentDone: HostScriptDone | null = null;
  * Cancelled scripts (a new beat started) never report.
  */
 export type HostScriptDone = (status: "finished" | "muted" | "blocked") => void;
+
+/** Called after each script line has been read aloud (index within the full script). */
+export type HostLineEnd = (index: number, line: string) => void;
+let currentLineEnd: HostLineEnd | null = null;
+
+function reportLineEnd(index: number, line: string) {
+  if (!currentLineEnd) return;
+  try {
+    currentLineEnd(index, line);
+  } catch {
+    // Listener errors must never break the host voice.
+  }
+}
 
 function reportDone(cb: HostScriptDone | null | undefined, status: "finished" | "muted" | "blocked") {
   if (!cb) return;
@@ -114,6 +138,102 @@ function refreshVoice() {
   cachedVoice = pickHostVoice(api.getVoices());
 }
 
+/**
+ * Pause-aware clock. While the VIP has the game paused, host speech is paused and every
+ * watchdog / stall timer stops counting, so resuming continues exactly where it left off.
+ */
+let hostPaused = false;
+let pausedAt = 0;
+let pausedTotal = 0;
+function voiceNow(): number {
+  const base = hostPaused ? pausedAt : Date.now();
+  return base - pausedTotal;
+}
+type VoiceTimer = { fn: () => void; due: number; id: number | null };
+const voiceTimers = new Set<VoiceTimer>();
+function setVoiceTimer(fn: () => void, ms: number): VoiceTimer {
+  const t: VoiceTimer = { fn, due: voiceNow() + ms, id: null };
+  voiceTimers.add(t);
+  if (!hostPaused && typeof window !== "undefined") {
+    t.id = window.setTimeout(() => {
+      voiceTimers.delete(t);
+      fn();
+    }, Math.max(0, ms));
+  }
+  return t;
+}
+function clearVoiceTimer(t: VoiceTimer | null) {
+  if (!t) return;
+  if (t.id != null && typeof window !== "undefined") window.clearTimeout(t.id);
+  voiceTimers.delete(t);
+}
+function armVoiceTimers() {
+  if (typeof window === "undefined") return;
+  for (const t of voiceTimers) {
+    if (t.id != null) window.clearTimeout(t.id);
+    t.id = window.setTimeout(() => {
+      voiceTimers.delete(t);
+      t.fn();
+    }, Math.max(0, t.due - voiceNow()));
+  }
+}
+function disarmVoiceTimers() {
+  if (typeof window === "undefined") return;
+  for (const t of voiceTimers) {
+    if (t.id != null) window.clearTimeout(t.id);
+    t.id = null;
+  }
+}
+
+export function isHostVoicePaused() {
+  return hostPaused;
+}
+
+/** VIP pause: freeze host speech (and its watchdogs) without losing the place. */
+export function pauseHostVoice() {
+  if (hostPaused || typeof window === "undefined") return;
+  hostPaused = true;
+  pausedAt = Date.now();
+  disarmVoiceTimers();
+  if (activeAudio) {
+    try {
+      activeAudio.pause();
+    } catch {
+      // Ignore
+    }
+  }
+  const api = synth();
+  try {
+    api?.pause();
+  } catch {
+    // Ignore
+  }
+}
+
+/** VIP resume: continue the same line from where it stopped. */
+export function resumeHostVoice() {
+  if (!hostPaused || typeof window === "undefined") return;
+  pausedTotal += Date.now() - pausedAt;
+  hostPaused = false;
+  armVoiceTimers();
+  if (activeAudio && activeAudio.src && !activeAudio.ended) {
+    try {
+      void activeAudio.play()?.catch(() => undefined);
+    } catch {
+      // Ignore
+    }
+  }
+  const api = synth();
+  try {
+    if (api?.paused) api.resume();
+  } catch {
+    // Ignore
+  }
+}
+
+let pauseResolver: (() => void) | null = null;
+let pauseVoiceTimer: VoiceTimer | null = null;
+
 function clearTimers() {
   if (typeof window === "undefined") return;
   if (resumeTimer != null) {
@@ -124,6 +244,12 @@ function clearTimers() {
     window.clearTimeout(pauseTimer);
     pauseTimer = null;
   }
+  clearVoiceTimer(pauseVoiceTimer);
+  pauseVoiceTimer = null;
+  // Never leave a between-lines pause hanging: resolve it so the loop can notice it was cancelled.
+  const pending = pauseResolver;
+  pauseResolver = null;
+  pending?.();
 }
 
 function stopAudioElement() {
@@ -165,7 +291,32 @@ function ensureAudioElement(): HTMLAudioElement | null {
   return activeAudio;
 }
 
+/**
+ * True while a script is being read aloud. A new script that arrives meanwhile waits
+ * in line instead of cutting the host off mid-sentence.
+ */
+let scriptActive = false;
+type QueuedScript = {
+  lines: string[];
+  enabled: boolean;
+  onLine?: (line: string | null) => void;
+  persona: HostPersona;
+  onDone?: HostScriptDone;
+  onLineEnd?: HostLineEnd;
+};
+let queuedScript: QueuedScript | null = null;
+
+function playQueuedScript() {
+  scriptActive = false;
+  const next = queuedScript;
+  if (!next) return;
+  queuedScript = null;
+  speakHost(next.lines, next.enabled, next.onLine, next.persona, next.onDone, next.onLineEnd);
+}
+
 export function cancelHostVoice() {
+  scriptActive = false;
+  queuedScript = null;
   generation += 1;
   pendingScript = null;
   currentDone = null;
@@ -193,7 +344,7 @@ export function primeHostVoice() {
   if (pendingScript && pendingScript.lines.length > 0) {
     const queued = pendingScript;
     pendingScript = null;
-    speakHost(queued.lines, true, currentListener ?? undefined, queued.persona, queued.onDone);
+    speakHost(queued.lines, true, currentListener ?? undefined, queued.persona, queued.onDone, queued.onLineEnd, queued.offset);
   }
 }
 
@@ -252,7 +403,12 @@ function playBlob(
     const url = URL.createObjectURL(blob);
     activeObjectUrl = url;
 
+    let watchdog: VoiceTimer | null = null;
+    let stallCheck: number | null = null;
     const cleanup = () => {
+      clearVoiceTimer(watchdog);
+      if (stallCheck != null) window.clearInterval(stallCheck);
+      stallCheck = null;
       audio.onended = null;
       audio.onerror = null;
       if (activeObjectUrl === url) {
@@ -278,7 +434,54 @@ function playBlob(
     audio.volume = 1;
     audio.currentTime = 0;
 
-    const playPromise = audio.play();
+    // Watchdogs: if the clip never fires "ended" (stalled download or decode), move on anyway.
+    // The hard limit follows the clip's real length so a long line is never cut off.
+    const giveUp = () => {
+      cleanup();
+      if (myGen === generation) {
+        try {
+          audio.pause();
+        } catch {
+          // Ignore
+        }
+      }
+      resolve("ended");
+    };
+    const armHardLimit = (ms: number) => {
+      clearVoiceTimer(watchdog);
+      watchdog = setVoiceTimer(giveUp, ms);
+    };
+    armHardLimit(45_000);
+    audio.onloadedmetadata = () => {
+      const d = audio.duration;
+      if (Number.isFinite(d) && d > 0) armHardLimit(d * 1000 + 6_000);
+    };
+    // Stall detector: playback position not moving for 7s (while not paused) means stuck.
+    let lastTime = -1;
+    let lastProgressAt = voiceNow();
+    stallCheck = window.setInterval(() => {
+      if (hostPaused) {
+        lastProgressAt = voiceNow();
+        return;
+      }
+      if (myGen !== generation) {
+        cleanup();
+        resolve("ended");
+        return;
+      }
+      if (audio.currentTime !== lastTime) {
+        lastTime = audio.currentTime;
+        lastProgressAt = voiceNow();
+      } else if (voiceNow() - lastProgressAt > 7_000) {
+        giveUp();
+      }
+    }, 1000);
+
+    const playPromise = hostPaused ? null : audio.play();
+    if (hostPaused) {
+      // Started while the VIP had the game paused: wait, resumeHostVoice plays it.
+      audioUnlocked = true;
+    }
     if (playPromise && typeof playPromise.then === "function") {
       playPromise
         .then(() => {
@@ -319,7 +522,7 @@ function speakLineWithBrowserFallback(
           return;
         }
         try {
-          if (api.paused) api.resume();
+          if (api.paused && !hostPaused) api.resume();
         } catch {
           // Ignore
         }
@@ -332,12 +535,21 @@ function speakLineWithBrowserFallback(
     utter.rate = persona === "bombastic" ? 1.0 : 1.05;
     utter.pitch = persona === "bombastic" ? 0.92 : 1.0;
     utter.volume = 1;
-    utter.onend = () => resolve();
-    utter.onerror = () => resolve();
+    let settled = false;
+    const watchdog = setVoiceTimer(() => finish(), lineWatchdogMs(text));
+    function finish() {
+      if (settled) return;
+      settled = true;
+      clearVoiceTimer(watchdog);
+      resolve();
+    }
+    utter.onend = () => finish();
+    utter.onerror = () => finish();
     try {
       api.speak(utter);
+      if (hostPaused) api.pause();
     } catch {
-      resolve();
+      finish();
     }
   });
 }
@@ -348,10 +560,15 @@ function waitPause(ms: number, myGen: number): Promise<void> {
       resolve();
       return;
     }
-    pauseTimer = window.setTimeout(() => {
+    pauseResolver = resolve;
+    const timer = setVoiceTimer(() => {
+      if (pauseTimer != null) window.clearTimeout(pauseTimer);
       pauseTimer = null;
+      if (pauseResolver === resolve) pauseResolver = null;
       resolve();
     }, ms);
+    pauseTimer = 1;
+    pauseVoiceTimer = timer;
   });
 }
 
@@ -361,15 +578,27 @@ export function speakHost(
   onLine?: (line: string | null) => void,
   persona: HostPersona = readHostPersona(),
   onDone?: HostScriptDone,
+  onLineEnd?: HostLineEnd,
+  offset = 0,
+  interrupt = false,
 ) {
+  if (scriptActive && !interrupt && offset === 0 && typeof window !== "undefined") {
+    // Let the host finish what he's saying; only the newest waiting script is kept.
+    queuedScript = { lines, enabled, onLine, persona, onDone, onLineEnd };
+    return;
+  }
   currentListener = onLine ?? null;
   cancelHostVoice();
+  scriptActive = enabled && typeof window !== "undefined";
   currentDone = onDone ?? null;
+  currentLineEnd = onLineEnd ?? null;
   const clean = lines.map((line) => line.trim()).filter(Boolean);
   if (clean.length === 0) {
     const cb = currentDone;
     currentDone = null;
+    scriptActive = false;
     reportDone(cb, "finished");
+    playQueuedScript();
     return;
   }
 
@@ -378,7 +607,9 @@ export function speakHost(
     onLine?.(clean[0] ?? null);
     const cb = currentDone;
     currentDone = null;
+    scriptActive = false;
     reportDone(cb, "muted");
+    playQueuedScript();
     return;
   }
 
@@ -391,10 +622,33 @@ export function speakHost(
   const abort = new AbortController();
   activeAbort = abort;
 
+  // Last-resort guard: if this script never finishes (a line stalled and its own watchdog
+  // failed, or anything unexpected), release it so the next script can be read.
+  const estimate = clean.reduce((sum, line) => sum + lineWatchdogMs(line) + TTS_FETCH_TIMEOUT_MS + LINE_PAUSE_MS, 0) + 10_000;
+  let guard: VoiceTimer | null = null;
+  const releaseGuard = () => clearVoiceTimer(guard);
+  guard = setVoiceTimer(() => {
+    if (myGen !== generation) return;
+    generation += 1;
+    clearTimers();
+    stopAudioElement();
+    try {
+      synth()?.cancel();
+    } catch {
+      // Ignore
+    }
+    onLine?.(null);
+    const cb = currentDone;
+    currentDone = null;
+    reportDone(cb, "finished");
+    playQueuedScript();
+  }, estimate);
+
   // Show the first line immediately on the subtitle banner while neural audio loads
   onLine?.(clean[0] ?? null);
 
   void (async () => {
+   try {
     // Prefetch first line immediately; prefetch next line while current line plays
     let nextFetch: Promise<Blob | null> = fetchNeuralAudio(clean[0]!, persona, abort.signal);
 
@@ -415,9 +669,17 @@ export function speakHost(
         const outcome = await playBlob(blob, myGen);
         if (myGen !== generation) return;
         if (outcome === "autoplay-blocked") {
-          pendingScript = { lines: clean.slice(idx), persona, onDone: currentDone ?? undefined };
+          pendingScript = {
+            lines: clean.slice(idx),
+            persona,
+            onDone: currentDone ?? undefined,
+            onLineEnd: currentLineEnd ?? undefined,
+            offset: offset + idx,
+          };
           autoplayListener?.(true);
           onLine?.(null);
+          scriptActive = false;
+          releaseGuard();
           reportDone(currentDone, "blocked");
           return;
         }
@@ -427,9 +689,17 @@ export function speakHost(
       } else {
         // Neural TTS unavailable or timed out -> seamless browser fallback
         if (!audioUnlocked) {
-          pendingScript = { lines: clean.slice(idx), persona, onDone: currentDone ?? undefined };
+          pendingScript = {
+            lines: clean.slice(idx),
+            persona,
+            onDone: currentDone ?? undefined,
+            onLineEnd: currentLineEnd ?? undefined,
+            offset: offset + idx,
+          };
           autoplayListener?.(true);
           onLine?.(null);
+          scriptActive = false;
+          releaseGuard();
           reportDone(currentDone, "blocked");
           return;
         }
@@ -437,6 +707,7 @@ export function speakHost(
       }
 
       if (myGen !== generation) return;
+      reportLineEnd(offset + idx, text);
       if (idx + 1 < clean.length) {
         await waitPause(LINE_PAUSE_MS, myGen);
       }
@@ -444,11 +715,25 @@ export function speakHost(
 
     if (myGen === generation) {
       clearTimers();
+      releaseGuard();
       onLine?.(null);
       const cb = currentDone;
       currentDone = null;
       reportDone(cb, "finished");
+      playQueuedScript();
     }
+   } catch {
+    // An unexpected error must never freeze the host: finish this script and read the next.
+    if (myGen === generation) {
+      clearTimers();
+      releaseGuard();
+      onLine?.(null);
+      const cb = currentDone;
+      currentDone = null;
+      reportDone(cb, "finished");
+      playQueuedScript();
+    }
+   }
   })();
 }
 
@@ -480,6 +765,8 @@ function rankedPlayers(players: PublicPlayer[]) {
 }
 
 function spokenAnswer(text: string): string {
+  // Empty means the answer is still hidden on this screen (not the host screen).
+  if (text === "") return "";
   const trimmed = text.trim();
   if (!trimmed || trimmed === "…") return "absolute radio silence";
   return trimmed;
@@ -515,6 +802,101 @@ export function hostHurryLine(persona: HostPersona = readHostPersona()): string 
     "Hurry it up, people! Fifteen seconds! Type something weird and pray.",
     "Ten-ish seconds! If your thumb isn't moving, you're about to look real silly.",
   ]);
+}
+
+/** 45 original ways for the host to call for votes, rotated so none repeats until all are used. */
+export const VOTE_CUES: readonly string[] = [
+  "Vote now on your devices",
+  "Grab those devices and vote, people!",
+  "Thumbs out, devices up, it's voting time!",
+  "Time to vote! Pick your favorite on your device.",
+  "The ballots are open. Vote on your devices!",
+  "Alright, judges, tap the funnier answer on your devices.",
+  "Devices out! Somebody's about to win points, so vote!",
+  "Make your choice on your device. Choose wisely, or at least quickly.",
+  "Voting time! Let your device do the talking.",
+  "Cast your vote on your device before I start judging you.",
+  "Okay, comedy critics, vote on your devices!",
+  "Pick a winner on your device. No pressure, just eternal glory.",
+  "Your devices are ready, your opinions are questionable. Vote!",
+  "It's time to vote! Tap the answer that made you snort.",
+  "Lock in your vote on your device, folks!",
+  "Go on, vote on your devices. I believe in you, mostly.",
+  "The votes are open! Tap your pick on your device.",
+  "Choose the funniest one on your device. Choose!",
+  "Voting is open! Fingers ready, devices ready, go!",
+  "Tell us which answer wins. Vote on your devices!",
+  "Everybody who can vote, vote on your device now!",
+  "Time to pick sides. Vote on your devices!",
+  "Your device, your vote, your questionable taste. Go!",
+  "Tap tap tap! Vote on your devices, people!",
+  "Which one's funnier? Settle it on your device!",
+  "The polls are open! Vote on your device!",
+  "Make it official and vote on your devices!",
+  "Vote on your device, and may the funniest answer win!",
+  "Alright, tap the answer you'd actually laugh at. Vote on your devices!",
+  "Devices up! It's time to vote!",
+  "Pick one on your device. Don't overthink it, you'll hurt yourself.",
+  "Voting time! Show those answers some love on your devices.",
+  "Cast your vote on your device, comedy fans!",
+  "Decide now! Vote on your devices!",
+  "The audience has spoken, or will, once you vote on your devices.",
+  "Grab your device and vote for the answer that got you!",
+  "It's judgment time! Vote on your devices!",
+  "One tap, one vote, one very smug winner. Vote on your devices!",
+  "Vote on your device before the suspense gets awkward.",
+  "Your vote matters, kind of. Vote on your devices!",
+  "Pick your favorite on your device, and no bribing the host!",
+  "Voting is live! Tap your choice on your device!",
+  "Alright, voters, make your pick on your devices!",
+  "Time to crown a winner. Vote on your devices!",
+  "Go ahead and vote on your devices. The points are waiting!",
+];
+
+let voteCueDeck: string[] = [];
+let lastVoteCue: string | null = null;
+const voteCueByBeat = new Map<string, string>();
+
+function shuffleCues(items: readonly string[]): string[] {
+  const deck = [...items];
+  for (let i = deck.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j]!, deck[i]!];
+  }
+  return deck;
+}
+
+/** Next vote call: cycles through all 45 before any repeat, never the same twice in a row across cycles. */
+export function nextVoteCue(): string {
+  if (voteCueDeck.length === 0) {
+    voteCueDeck = shuffleCues(VOTE_CUES);
+    // Don't start a new cycle with the line that ended the last one.
+    if (voteCueDeck.length > 1 && voteCueDeck[voteCueDeck.length - 1] === lastVoteCue) {
+      [voteCueDeck[0], voteCueDeck[voteCueDeck.length - 1]] = [voteCueDeck[voteCueDeck.length - 1]!, voteCueDeck[0]!];
+    }
+  }
+  const cue = voteCueDeck.pop()!;
+  lastVoteCue = cue;
+  return cue;
+}
+
+/** Test helper: start the vote-cue rotation from scratch. */
+export function resetVoteCues() {
+  voteCueDeck = [];
+  lastVoteCue = null;
+  voteCueByBeat.clear();
+}
+
+function voteCueForBeat(beat: string): string {
+  const cached = voteCueByBeat.get(beat);
+  if (cached) return cached;
+  const cue = nextVoteCue();
+  voteCueByBeat.set(beat, cue);
+  if (voteCueByBeat.size > 50) {
+    const oldest = voteCueByBeat.keys().next().value;
+    if (oldest !== undefined) voteCueByBeat.delete(oldest);
+  }
+  return cue;
 }
 
 export function hostBeatKey(room: PublicRoom): string {
@@ -588,7 +970,7 @@ export function hostScript(room: PublicRoom, persona: HostPersona = readHostPers
     if (p.roundIndex >= 2) {
       const n = room.players.length;
       return [
-        `Look at your phones! ${n} prompts, one about each of you. Be funny about your friends, and about yourself.`,
+        `Look at your phones! ${n} prompts, one about each of you, including yourself. Be funny about your friends, and about yourself.`,
       ];
     }
     if (persona === "bombastic") {
@@ -605,8 +987,12 @@ export function hostScript(room: PublicRoom, persona: HostPersona = readHostPers
 
   if (p.name === "vote" && room.matchup) {
     const m = room.matchup;
-    // Same voting cue for every round and both host personas, spoken and on the banner.
-    const voteCue = "Vote now on your devices";
+    // One of 45 voting cues, picked once per matchup so the spoken line and banner match.
+    const voteCue = voteCueForBeat(hostBeatKey(room));
+    if (m.choices && m.choices.length > 0) {
+      const lines = m.choices.map((choice, index) => `${index === 0 ? "Answer" : "Or answer"} ${index + 1}: ${spokenAnswer(choice.text)}`);
+      return [m.prompt, ...lines, voteCue];
+    }
     return [m.prompt, `Answer A: ${spokenAnswer(m.aText)}`, `Or Answer B: ${spokenAnswer(m.bText)}`, voteCue];
   }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Check, ChevronLeft, ChevronRight, LifeBuoy, Send, Trophy } from "lucide-react";
 import { ACCENT, TimerChip, Wordmark, endsAtOf, useServerNow } from "@/components/game/chrome";
@@ -261,7 +261,8 @@ function Controller({
     const ends = endsAtOf(room.phase);
     // Voting clock hasn't started while the host is still reading the answers.
     if (room.phase.name === "vote" && room.phase.votesOpen === false) return null;
-    return ends == null ? null : Math.max(0, ends - now);
+    const clockNow = room.paused && room.pausedAt ? Math.min(now, room.pausedAt) : now;
+    return ends == null ? null : Math.max(0, ends - clockNow);
   })();
   usePhaseChime(room.phase.name);
 
@@ -272,11 +273,15 @@ function Controller({
   const phoneTheme: StudioTheme = isNeutral ? "blue" : room.accent;
   const studioClass = `${isNeutral ? "qp-studio qp-studio-blue" : ACCENT[room.accent]} has-studio-3d`;
   const fitScreen = room.phase.name === "writing" || room.phase.name === "vote" || room.phase.name === "reveal";
+  const writing = room.phase.name === "writing";
 
   return (
     <main className={`${fitScreen ? "qp-phone-fit safe-top safe-bottom" : "safe-top safe-bottom min-h-dvh"} ${studioClass}`}>
       <StudioStage theme={phoneTheme} variant="phone" phase={room.phase.name} />
+      {room.paused ? <PausedNotice /> : null}
       <div className={`mx-auto flex w-full max-w-md flex-col ${fitScreen ? "h-full min-h-0 px-3 pt-1 pb-1" : "min-h-dvh px-4 py-4"}`}>
+        {/* While answering, the question is the main thing: no name, no timer up top. */}
+        {writing ? null : (
         <header className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             {me ? (
@@ -291,8 +296,9 @@ function Controller({
           </div>
           <TimerChip ms={clock} />
         </header>
+        )}
 
-        <div className={`${fitScreen ? "mt-1.5 min-h-0" : "mt-4"} flex flex-1 flex-col`}>
+        <div className={`${fitScreen ? (writing ? "min-h-0" : "mt-1.5 min-h-0") : "mt-4"} flex flex-1 flex-col`}>
           {room.phase.name === "lobby" ? (
             <Waiting room={room} myId={you.playerId} code={code} token={token} run={run} />
           ) : null}
@@ -303,7 +309,7 @@ function Controller({
                 <p className="mt-3 text-lg font-bold text-ink/80">{room.round.detail}</p>
                 <p className="mt-3 rounded-2xl bg-yellow px-4 py-2 text-sm font-bold text-ink qp-pill">
                   {room.phase.roundIndex >= 2
-                    ? `${room.players.length} prompts about the players are about to hit your phone!`
+                    ? `${room.players.length} prompts, one about each player (yes, including you), are about to hit your phone!`
                     : "Four prompts are about to hit your phone!"}
                 </p>
               </div>
@@ -313,7 +319,14 @@ function Controller({
             <Writer code={code} token={token} you={you} run={run} mature={room.mature} />
           ) : null}
           {(room.phase.name === "vote" || room.phase.name === "reveal") && room.matchup ? (
-            <VotePad code={code} token={token} room={room} you={you} run={run} />
+            <VotePad
+              key={room.phase.name === "vote" || room.phase.name === "reveal" ? room.phase.roundIndex + ":" + room.phase.matchupIndex : "x"}
+              code={code}
+              token={token}
+              room={room}
+              you={you}
+              run={run}
+            />
           ) : null}
           {room.phase.name === "score" ? <Rank room={room} you={you} title="Scoreboard" /> : null}
           {room.phase.name === "round3" ? (
@@ -329,12 +342,21 @@ function Controller({
           {room.phase.name === "final" ? <Rank room={room} you={you} title="Final Results" big /> : null}
         </div>
         {isVip && room.phase.name !== "lobby" ? (
+          <VipPauseControl code={code} token={token} room={room} run={run} compact={fitScreen} />
+        ) : null}
+        {isVip && room.phase.name !== "lobby" && !room.paused ? (
           <VipShowControls code={code} token={token} room={room} run={run} compact={fitScreen} />
         ) : null}
         {netError ? (
           <p className="mt-3 rounded-2xl bg-coral px-3 py-2 text-center text-sm font-bold text-paper qp-pill">
             {netError}
           </p>
+        ) : null}
+        {/* While answering, the timer sits underneath everything at the bottom. */}
+        {writing && clock != null ? (
+          <div className="mt-1 flex shrink-0 justify-center" data-testid="writing-timer">
+            <TimerChip ms={clock} />
+          </div>
         ) : null}
       </div>
     </main>
@@ -479,6 +501,58 @@ function Waiting({
   );
 }
 
+function VipPauseControl({
+  code,
+  token,
+  room,
+  run,
+  compact = false,
+}: {
+  code: string;
+  token: string;
+  room: PublicRoom;
+  run: ReturnType<typeof useRoom>["run"];
+  compact?: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const paused = room.paused === true;
+  async function toggle() {
+    if (busy) return;
+    playUiClick();
+    setBusy(true);
+    await run({ type: "pause", code, token, paused: !paused });
+    setBusy(false);
+  }
+  return (
+    <div className={compact ? "mt-1.5 shrink-0" : "mt-3"}>
+      <button
+        type="button"
+        onClick={() => void toggle()}
+        disabled={busy}
+        className={
+          "qp-btn flex w-full items-center justify-center gap-2 rounded-2xl font-display text-xl text-ink disabled:opacity-50 " +
+          (paused ? "bg-green " : "bg-yellow ") +
+          (compact ? "h-10" : "h-12")
+        }
+      >
+        <span className="rounded-full bg-coral px-2 py-0.5 text-[11px] font-bold tracking-wider text-paper">★ VIP</span>
+        {busy ? "…" : paused ? "▶ Resume Game" : "❚❚ Pause Game"}
+      </button>
+    </div>
+  );
+}
+
+function PausedNotice() {
+  return (
+    <div
+      role="status"
+      className="pointer-events-none fixed inset-x-0 top-2 z-50 mx-auto flex w-fit items-center gap-2 rounded-full bg-ink px-5 py-2 font-display text-2xl text-yellow qp-pill"
+    >
+      ❚❚ PAUSED · waiting for the VIP
+    </div>
+  );
+}
+
 function VipShowControls({
   code,
   token,
@@ -598,6 +672,7 @@ function Writer({
   }
 
   const [slotRaw, setSlot] = useState(0);
+  const answerRef = useRef<HTMLTextAreaElement | null>(null);
   const slot = Math.min(slotRaw, Math.max(0, you.prompts.length - 1));
   const prompt = you.prompts[slot];
   const val = prompt ? (drafts[prompt.matchupId] ?? "") : "";
@@ -608,6 +683,38 @@ function Writer({
     setSafetyOpen(null);
     setSlot(next);
   }
+
+  // Shrink the answer text only as much as needed so a full 65-character answer fits in the box.
+  const promptId = prompt?.matchupId ?? "";
+  const promptText = prompt?.prompt ?? "";
+  const safetyShown = safetyOpen != null && safetyOpen === promptId;
+  useLayoutEffect(() => {
+    const el = answerRef.current;
+    if (!el) return;
+    const fit = () => {
+      el.style.fontSize = "";
+      const base = parseFloat(getComputedStyle(el).fontSize) || 28;
+      const floor = Math.min(base, 20);
+      let size = base;
+      while (el.scrollHeight > el.clientHeight + 1 && size > floor) {
+        size -= 1;
+        el.style.fontSize = `${size}px`;
+      }
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    let cancelled = false;
+    if (document.fonts?.ready) {
+      document.fonts.ready.then(() => {
+        if (!cancelled) fit();
+      });
+    }
+    return () => {
+      cancelled = true;
+      ro.disconnect();
+    };
+  }, [val, promptId, promptText, safetyShown]);
 
   const filledCount = you.prompts.filter((p) => (drafts[p.matchupId] ?? "").trim().length > 0).length;
   const complete = you.prompts.length > 0 && filledCount === you.prompts.length;
@@ -636,29 +743,13 @@ function Writer({
         });
       }}
     >
-      <div className="flex shrink-0 items-center justify-between">
-        <p className="qp-title-sm text-2xl leading-none text-paper">Write {you.prompts.length}!</p>
-        <span className="rounded-full bg-paper px-3 py-1 text-xs font-bold text-ink qp-pill">
-          {filledCount} / {you.prompts.length} DONE
-        </span>
-      </div>
-
       {prompt ? (
-        <div className="qp-card flex min-h-0 flex-1 flex-col rounded-3xl px-3 py-2.5">
-          <div className="flex items-center justify-between">
-            <span className="rounded-full bg-electric px-2.5 py-0.5 text-xs font-bold tracking-wider text-paper">
-              PROMPT {slot + 1} OF {you.prompts.length}
-            </span>
-            {done ? (
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-green">
-                <Check className="size-3.5" aria-hidden /> READY
-              </span>
-            ) : null}
-          </div>
-          <label className="flex min-h-[7.25rem] flex-1 flex-col">
-            <span className="qp-phone-write-prompt mt-1.5 block font-bold leading-[1.08] text-ink">{prompt.prompt}</span>
+        <div className="qp-card flex min-h-0 flex-1 flex-col rounded-3xl px-3 pt-1.5 pb-2">
+          <label className="flex min-h-0 flex-1 flex-col">
+            <span className="qp-phone-write-prompt mt-1 block shrink-0 font-bold leading-[1.06] text-ink">{prompt.prompt}</span>
             <textarea
               key={prompt.matchupId}
+              ref={answerRef}
               value={val}
               rows={3}
               placeholder="Say something hilarious…"
@@ -667,11 +758,11 @@ function Writer({
                 const next = limitAnswerInput(event.target.value);
                 setDrafts((current) => ({ ...current, [prompt.matchupId]: next }));
               }}
-              className="qp-phone-write-answer mt-1.5 min-h-[4.5rem] w-full flex-1 resize-none rounded-2xl border-3 border-ink bg-ink/5 px-3 py-2 font-bold leading-[1.08] text-ink outline-none [overflow-wrap:anywhere] focus:bg-yellow/15"
+              className="qp-phone-write-answer mt-1 min-h-[4.5rem] w-full flex-1 resize-none rounded-2xl border-3 border-ink bg-ink/5 px-3 py-1.5 font-bold leading-[1.08] text-ink outline-none [overflow-wrap:anywhere] focus:bg-yellow/15"
             />
           </label>
           <span
-            className={`mt-1 block text-right text-sm font-bold tabular-nums ${
+            className={`mt-0.5 block shrink-0 text-right text-sm font-bold leading-tight tabular-nums ${
               ANSWER_MAX - answerLength(val) <= 5 ? "text-coral" : "text-ink/55"
             }`}
             aria-live="polite"
@@ -679,50 +770,7 @@ function Writer({
             {Math.max(0, ANSWER_MAX - answerLength(val))} left
           </span>
 
-          {/* Safety quips: prewritten funny answers for when you're stuck */}
-          {safetyOpen === prompt.matchupId ? (
-            <div className="mt-2 min-h-0 shrink overflow-y-auto rounded-2xl border-3 border-ink bg-yellow/25 p-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold tracking-widest text-electric">SAFETY QUIPS · PICK ONE</span>
-                <button
-                  type="button"
-                  onClick={() => setSafetyOpen(null)}
-                  className="text-xs font-bold text-ink/70 underline underline-offset-2"
-                >
-                  Close
-                </button>
-              </div>
-              <div className="mt-2 grid gap-1.5">
-                {safetyChoices.map((quip) => (
-                  <button
-                    key={quip}
-                    type="button"
-                    onClick={() => useSafetyQuip(prompt.matchupId, quip)}
-                    className="qp-btn rounded-xl bg-paper px-3 py-2 text-left text-lg font-bold text-ink"
-                  >
-                    {quip}
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={() => offerSafetyQuips(prompt.matchupId)}
-                className="mt-2 text-xs font-bold text-ink/70 underline underline-offset-2"
-              >
-                Show me three more
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => offerSafetyQuips(prompt.matchupId)}
-              className="qp-btn mt-1.5 flex h-10 w-full shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-electric font-display text-lg text-paper"
-            >
-              <LifeBuoy className="size-5" aria-hidden /> Stuck? Use a safety quip
-            </button>
-          )}
-
-          <div className="mt-1.5 flex shrink-0 items-center gap-2">
+          <div className="mt-1 flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => goTo(slot - 1)}
@@ -750,6 +798,49 @@ function Writer({
               Next <ChevronRight className="size-5" aria-hidden />
             </button>
           </div>
+
+          {/* Safety quips sit underneath the Back / Next row. Picking one puts it in the answer box above, still editable. */}
+          {safetyOpen === prompt.matchupId ? (
+            <div className="mt-1.5 min-h-0 shrink overflow-y-auto rounded-2xl border-3 border-ink bg-yellow/25 p-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold tracking-widest text-electric">SAFETY QUIPS · PICK ONE</span>
+                <button
+                  type="button"
+                  onClick={() => setSafetyOpen(null)}
+                  className="text-xs font-bold text-ink/70 underline underline-offset-2"
+                >
+                  Close
+                </button>
+              </div>
+              <div className="mt-1.5 grid gap-1.5">
+                {safetyChoices.map((quip) => (
+                  <button
+                    key={quip}
+                    type="button"
+                    onClick={() => useSafetyQuip(prompt.matchupId, quip)}
+                    className="qp-btn rounded-xl bg-paper px-3 py-1.5 text-left text-lg font-bold leading-tight text-ink"
+                  >
+                    {quip}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => offerSafetyQuips(prompt.matchupId)}
+                className="mt-1.5 text-xs font-bold text-ink/70 underline underline-offset-2"
+              >
+                Show me three more
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => offerSafetyQuips(prompt.matchupId)}
+              className="qp-btn mt-1.5 flex h-10 w-full shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-electric font-display text-lg text-paper"
+            >
+              <LifeBuoy className="size-5" aria-hidden /> Stuck? Use a safety quip
+            </button>
+          )}
         </div>
       ) : null}
 
@@ -776,6 +867,125 @@ function Writer({
   );
 }
 
+
+/** Final round phone: all answers about one contestant; pick your top two (or one, when there are only two). */
+function GroupedVotePad({
+  code,
+  token,
+  room,
+  you,
+  run,
+  selected,
+  setSelected,
+  error,
+  setError,
+}: {
+  code: string;
+  token: string;
+  room: PublicRoom;
+  you: YouView;
+  run: ReturnType<typeof useRoom>["run"];
+  selected: number[];
+  setSelected: (next: number[]) => void;
+  error: string;
+  setError: (next: string) => void;
+}) {
+  const matchup = room.matchup!;
+  const choices = matchup.choices ?? [];
+  const need = matchup.pickCount ?? 2;
+  const reading = room.phase.name === "vote" && room.phase.votesOpen === false;
+  const reveal = room.phase.name === "reveal";
+  const locked = you.yourPicks ?? [];
+  const own = you.ownChoices ?? [];
+  const voted = locked.length > 0;
+  const canChoose = !!you.canPick && !voted && !reveal;
+
+  function toggle(index: number) {
+    if (!canChoose || own.includes(index)) return;
+    playUiClick();
+    setError("");
+    if (selected.includes(index)) setSelected(selected.filter((item) => item !== index));
+    else if (selected.length < need) setSelected([...selected, index]);
+    else setSelected([...selected.slice(1), index]);
+  }
+
+  async function submit() {
+    playUiClick();
+    setError("");
+    const res = await run({ type: "pick", code, token, picks: selected });
+    if (!res.ok) setError(res.message);
+  }
+
+  return (
+    <div className="rise flex min-h-0 flex-1 flex-col">
+      <div className="qp-card shrink-0 rounded-2xl px-3 py-1.5">
+        <p className="text-[10px] font-bold tracking-widest text-electric">
+          {matchup.subjectName ? "FINAL ROUND · ABOUT " + matchup.subjectName.toUpperCase() : "THE PROMPT"}
+        </p>
+        <div className="qp-phone-prompt-fit mt-0.5">
+          <FitText as="p" text={matchup.prompt} maxPx={32} minPx={20} className="w-full font-bold leading-[1.06] text-ink" />
+        </div>
+      </div>
+
+      {reading ? (
+        <div className="mt-3 flex min-h-0 flex-1 flex-col items-center justify-center px-2 text-center">
+          <p className="qp-title-sm text-3xl leading-tight text-paper">Listen up!</p>
+          <p className="qp-title-sm mt-2 text-2xl leading-tight text-paper">The answers show up after the host reads them.</p>
+        </div>
+      ) : (
+        <>
+          <p className="mt-1 shrink-0 text-center font-display text-lg leading-tight text-paper">
+            {reveal ? "VOTES ARE IN!" : voted ? "Locked in!" : need === 1 ? "Tap your favorite" : "Tap your top " + need}
+            {!reveal && !voted && need > 1 ? " (" + selected.length + "/" + need + ")" : ""}
+          </p>
+          <div className="mt-1 grid min-h-0 flex-1 auto-rows-fr gap-1.5">
+            {choices.map((choice, index) => {
+              const mine = own.includes(index);
+              const picked = voted ? locked.includes(index) : selected.includes(index);
+              const shownText = choice.text;
+              return (
+                <button
+                  key={index}
+                  type="button"
+                  disabled={!canChoose || mine}
+                  onClick={() => toggle(index)}
+                  className={"qp-btn flex min-h-0 items-center gap-2 rounded-2xl px-3 py-1 text-left " + (picked ? "bg-yellow text-ink" : "bg-paper text-ink") + (mine ? " opacity-70" : "")}
+                >
+                  <span className="shrink-0 rounded-full bg-ink px-2 py-0.5 text-[11px] font-bold leading-none text-paper">
+                    #{index + 1}
+                    {mine ? " · YOURS" : ""}
+                  </span>
+                  <span className="min-w-0 flex-1 text-center font-bold leading-[1.05] [overflow-wrap:anywhere]">
+                    {shownText}
+                    {reveal && choice.name ? <span className="block text-xs text-electric">{choice.name} · +{choice.points ?? 0}</span> : null}
+                  </span>
+                  {picked ? <Check className="size-5 shrink-0" aria-hidden /> : null}
+                </button>
+              );
+            })}
+          </div>
+          {canChoose ? (
+            <button
+              type="button"
+              disabled={selected.length !== need}
+              onClick={() => void submit()}
+              className="qp-btn mt-1.5 shrink-0 rounded-2xl bg-green px-3 py-2 font-display text-2xl text-ink disabled:opacity-50"
+            >
+              {selected.length === need ? "Lock in my vote" : "Pick " + (need - selected.length) + " more"}
+            </button>
+          ) : null}
+          {voted ? (
+            <p className="qp-pop-in mt-1.5 flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-green px-3 py-1.5 text-center font-display text-2xl leading-tight text-ink qp-pill" role="status">
+              <Check className="size-6" aria-hidden /> You voted!
+            </p>
+          ) : null}
+          {error ? <p className="mt-1 shrink-0 font-bold text-coral">{error}</p> : null}
+        </>
+      )}
+    </div>
+  );
+}
+
 function VotePad({
   code,
   token,
@@ -793,6 +1003,22 @@ function VotePad({
   const [error, setError] = useState("");
   if (!matchup) return null;
   const readingAnswers = room.phase.name === "vote" && room.phase.votesOpen === false;
+  const [selected, setSelected] = useState<number[]>([]);
+  if (matchup.choices && matchup.choices.length > 0) {
+    return (
+      <GroupedVotePad
+        code={code}
+        token={token}
+        room={room}
+        you={you}
+        run={run}
+        selected={selected}
+        setSelected={setSelected}
+        error={error}
+        setError={setError}
+      />
+    );
+  }
 
   async function pick(side: "a" | "b") {
     playUiClick();
@@ -825,11 +1051,16 @@ function VotePad({
             The answers show up after the host reads them.
           </p>
         </div>
+      ) : you.yourSide && room.players.length > 2 ? (
+        // You're one of the authors of this matchup: no answer options on your phone.
+        <div className="mt-3 flex min-h-0 flex-1 flex-col items-center justify-center px-2 text-center">
+          <p className="qp-title-sm text-3xl leading-tight text-paper">You're in this one!</p>
+          <p className="qp-title-sm mt-2 text-2xl leading-tight text-paper">
+            {room.phase.name === "reveal" ? "See who won on the big screen!" : "Eyes on the big screen while everyone votes."}
+          </p>
+        </div>
       ) : (
       <>
-      {you.sittingOut ? (
-        <p className="qp-title-sm mt-1 shrink-0 text-center text-xl leading-tight text-paper">You're in this one!</p>
-      ) : null}
 
       <div className="mt-1.5 grid min-h-0 flex-1 grid-rows-2 gap-2">
         {(["a", "b"] as const).map((side) => {
@@ -891,6 +1122,15 @@ function VotePad({
       {you.sittingOut ? (
         <p className="mt-1 shrink-0 text-center text-sm font-bold leading-tight text-paper">
           No vote this round — eyes on the big screen!
+        </p>
+      ) : null}
+
+      {you.yourVote ? (
+        <p
+          className="qp-pop-in mt-1.5 flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-green px-3 py-1.5 text-center font-display text-2xl leading-tight text-ink qp-pill"
+          role="status"
+        >
+          <Check className="size-6" aria-hidden /> You voted!
         </p>
       ) : null}
 

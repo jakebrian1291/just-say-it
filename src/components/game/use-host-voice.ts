@@ -9,11 +9,14 @@ import {
   persistHostPersona,
   persistHostVoiceOn,
   primeHostVoice,
+  pauseHostVoice,
+  resumeHostVoice,
   readHostPersona,
   readHostVoiceOn,
   setHostAutoplayListener,
   speakHost,
   type HostPersona,
+  type HostLineEnd,
   type HostScriptDone,
 } from "@/lib/game/host-voice";
 import { primeAudio } from "@/lib/game/sfx";
@@ -34,6 +37,8 @@ export function useHostVoice(room: PublicRoom | null, clockMs: number | null = n
   const hurrySpokenForRound = useRef<number>(-1);
   const beatRef = useRef("");
   const [scriptDone, setScriptDone] = useState<{ beat: string; status: Parameters<HostScriptDone>[0] } | null>(null);
+  // Highest script line index finished aloud for the current beat (-1 = none yet).
+  const [lineProgress, setLineProgress] = useState<{ beat: string; ended: number } | null>(null);
 
   roomRef.current = room;
   voiceRef.current = voiceOn;
@@ -90,11 +95,31 @@ export function useHostVoice(room: PublicRoom | null, clockMs: number | null = n
     setScriptDone(null);
     // A silent beat (e.g. the reveal) clears the previous subtitle instead of leaving it up.
     if (script.length === 0) setCurrentLine(null);
-    speakHost(script, voiceRef.current, onLineUpdate, personaRef.current, (status) => {
-      setScriptDone({ beat, status });
-    });
-    return () => cancelHostVoice();
+    setLineProgress({ beat, ended: -1 });
+    speakHost(
+      script,
+      voiceRef.current,
+      onLineUpdate,
+      personaRef.current,
+      (status) => {
+        setScriptDone({ beat, status });
+      },
+      (index) => {
+        setLineProgress((prev) => ({ beat, ended: prev && prev.beat === beat ? Math.max(prev.ended, index) : index }));
+      },
+    );
+    // No cancel on cleanup: when the beat changes, the next script waits for the host
+    // to finish the current one instead of cutting him off. Unmount cancels below.
   }, [beat, persona, onLineUpdate]);
+
+  useEffect(() => () => cancelHostVoice(), []);
+
+  // VIP pause: freeze host speech in place; resume continues the same line.
+  const paused = room?.paused === true;
+  useEffect(() => {
+    if (paused) pauseHostVoice();
+    else resumeHostVoice();
+  }, [paused]);
 
   // Welcome new players by name in the lobby!
   useEffect(() => {
@@ -134,6 +159,11 @@ export function useHostVoice(room: PublicRoom | null, clockMs: number | null = n
     onLineUpdate,
   ]);
 
+  const lineEndForCurrentBeat: HostLineEnd = (index) => {
+    const beat = beatRef.current;
+    setLineProgress((prev) => ({ beat, ended: prev && prev.beat === beat ? Math.max(prev.ended, index) : index }));
+  };
+
   function setMuted(muted: boolean) {
     const on = !muted;
     persistHostVoiceOn(on);
@@ -149,7 +179,7 @@ export function useHostVoice(room: PublicRoom | null, clockMs: number | null = n
     unlockAudio();
     const current = roomRef.current;
     if (current) {
-      speakHost(hostScript(current, personaRef.current), true, onLineUpdate, personaRef.current, doneForCurrentBeat);
+      speakHost(hostScript(current, personaRef.current), true, onLineUpdate, personaRef.current, doneForCurrentBeat, lineEndForCurrentBeat);
     }
   }
 
@@ -165,7 +195,7 @@ export function useHostVoice(room: PublicRoom | null, clockMs: number | null = n
     unlockAudio();
     const current = roomRef.current;
     if (current) {
-      speakHost(hostScript(current, next), voiceRef.current, onLineUpdate, next, doneForCurrentBeat);
+      speakHost(hostScript(current, next), voiceRef.current, onLineUpdate, next, doneForCurrentBeat, lineEndForCurrentBeat);
     }
   }
 
@@ -179,5 +209,6 @@ export function useHostVoice(room: PublicRoom | null, clockMs: number | null = n
     needsAudioUnlock,
     unlockAudio,
     scriptDone,
+    lineProgress,
   };
 }

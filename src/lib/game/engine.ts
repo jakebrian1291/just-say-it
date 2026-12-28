@@ -14,6 +14,7 @@ import {
   ROUND_THREE_TEMPLATES,
   SAFETY_QUIPS,
   cleanAnswer,
+  themeOf,
 } from "./content.ts";
 import type {
   Accent,
@@ -35,8 +36,37 @@ const VOTE_MS = 18_000;
 /** Longest the game waits for the host to finish reading before voting opens anyway. */
 export const READ_FALLBACK_MS = 35_000;
 
-function readingPhase(roundIndex: number, matchupIndex: number, now: number): Phase {
-  return { name: "vote", roundIndex, matchupIndex, endsAt: now + READ_FALLBACK_MS, votesOpen: false };
+function readingPhase(roundIndex: number, matchupIndex: number, now: number, state?: GameState): Phase {
+  const choices = state?.rounds[roundIndex]?.matchups[matchupIndex]?.choices?.length ?? 0;
+  // Grouped final round can have up to 8 answers, so give the host longer before the fallback.
+  const wait = choices > 2 ? Math.max(READ_FALLBACK_MS, 12_000 + choices * 6_000) : READ_FALLBACK_MS;
+  return { name: "vote", roundIndex, matchupIndex, endsAt: now + wait, votesOpen: false, shown: 0, readStartedAt: now };
+}
+
+/** If the host never reports, reveal answer A, then answer B, this long after reading starts. */
+export const READ_FALLBACK_SHOW_A_MS = 20_000;
+export const READ_FALLBACK_SHOW_B_MS = 28_000;
+
+/** How many answers are revealed on screen right now (0, 1 or 2). */
+export function answersShown(phase: Phase): number {
+  if (phase.name === "reveal") return 99;
+  if (phase.name !== "vote") return 0;
+  if (phase.votesOpen !== false) return 99;
+  return phase.shown ?? 0;
+}
+
+/** The host screen reports it finished reading answer A (1) or answer B (2). */
+export function applyShowAnswer(
+  state: GameState,
+  roundIndex: number,
+  matchupIndex: number,
+  shown: number,
+): Result {
+  const phase = state.phase;
+  if (phase.name !== "vote" || phase.votesOpen !== false) return { ok: true };
+  if (phase.roundIndex !== roundIndex || phase.matchupIndex !== matchupIndex) return { ok: true };
+  if (shown > (phase.shown ?? 0)) phase.shown = shown;
+  return { ok: true };
 }
 
 export function votesAreOpen(phase: Phase): boolean {
@@ -137,24 +167,53 @@ function promptPool(state: GameState, roundIndex: number): string[] {
   return roundIndex >= 2 ? ROUND_THREE_PROMPTS : PROMPTS;
 }
 
-function takePrompts(state: GameState, count: number, roundIndex: number): string[] {
-  const source = promptPool(state, roundIndex);
-  let pool = source.filter((prompt) => !state.usedPrompts.includes(prompt));
-  if (pool.length < count) pool = [...source];
-  const picked = shuffle(pool).slice(0, count);
-  while (picked.length < count) {
-    const extra = source[picked.length % source.length];
-    if (!extra) break;
-    picked.push(extra);
+/** Themes already used by prompts dealt earlier in this game. */
+function usedThemes(state: GameState): Set<string> {
+  return new Set(state.usedPrompts.map((prompt) => themeOf(prompt)));
+}
+
+/**
+ * Pick prompts whose themes haven't appeared yet in this game, so no two questions
+ * feel alike. Only if every remaining theme is used up does it fall back to unused
+ * prompts, and only then to the full pool.
+ */
+function pickThemed(state: GameState, source: string[], count: number): string[] {
+  const themes = usedThemes(state);
+  const fresh = shuffle(source.filter((prompt) => !state.usedPrompts.includes(prompt)));
+  const picked: string[] = [];
+  const chosenThemes = new Set<string>();
+  for (const prompt of fresh) {
+    if (picked.length >= count) break;
+    const theme = themeOf(prompt);
+    if (themes.has(theme) || chosenThemes.has(theme)) continue;
+    picked.push(prompt);
+    chosenThemes.add(theme);
   }
+  for (const prompt of fresh) {
+    if (picked.length >= count) break;
+    if (!picked.includes(prompt)) picked.push(prompt);
+  }
+  for (const prompt of shuffle(source)) {
+    if (picked.length >= count) break;
+    if (!picked.includes(prompt)) picked.push(prompt);
+  }
+  return picked;
+}
+
+function takePrompts(state: GameState, count: number, roundIndex: number): string[] {
+  const picked = pickThemed(state, promptPool(state, roundIndex), count);
   for (const prompt of picked) state.usedPrompts.push(prompt);
   return picked;
 }
 
+/** Final round: exactly 20 seconds per prompt. With N players each player writes N prompts. */
+export const FINAL_WRITE_PER_PROMPT_MS = 20_000;
+
 function writingMs(state: GameState, roundIndex: number) {
-  const n = state.players.length;
-  if (roundIndex < 2 || n <= PROMPTS_PER_PLAYER) return WRITE_MS;
-  return Math.round((WRITE_MS * n) / PROMPTS_PER_PLAYER);
+  // Rounds 1 and 2 keep the 110-second writing clock.
+  if (roundIndex < 2) return WRITE_MS;
+  // Final round: each player writes one prompt about every contestant, including themselves.
+  return state.players.length * FINAL_WRITE_PER_PROMPT_MS;
 }
 
 function blankMatchup(state: GameState, id: string, prompt: string, a: string, b: string): Matchup {
@@ -180,9 +239,9 @@ function houseAnswerFor(state: GameState) {
 }
 
 /**
- * Round 3: one prompt about each contestant, answered by every player.
- * Even counts pair those answers into head-to-heads about the same person.
- * Odd counts add one House answer per contestant so each subject still pairs evenly.
+ * Round 3: one prompt about each contestant, answered by every player,
+ * including the contestant themselves (n answers per subject, shown together).
+ * Everyone votes, including the featured contestant, but nobody can pick an answer they wrote.
  */
 function dealPersonalizedRound(state: GameState, roundIndex: number): Matchup[] {
   const players = state.players;
@@ -192,23 +251,32 @@ function dealPersonalizedRound(state: GameState, roundIndex: number): Matchup[] 
   for (let subject = 0; subject < n; subject += 1) {
     const name = players[subject]?.name ?? "Someone";
     const prompt = (templates[subject] ?? "{name}'s secret talent").replaceAll("{name}", name);
+    // Every player answers, including the featured contestant writing about themselves.
     const authors = shuffle(players.map((player) => player.id));
-    if (n % 2 === 1) authors.push(HOUSE_ID);
-    for (let i = 0; i + 1 < authors.length; i += 2) {
-      let a = authors[i] ?? "";
-      let b = authors[i + 1] ?? "";
-      if (Math.random() < 0.5) [a, b] = [b, a];
-      matchups.push(blankMatchup(state, `r${roundIndex}m${matchups.length}`, prompt, a, b));
-    }
+    const id = `r${roundIndex}m${matchups.length}`;
+    const choices = authors.map((playerId, index) => ({
+      id: `${id}c${index}`,
+      playerId,
+      text: playerId === HOUSE_ID ? houseAnswerFor(state) : "",
+    }));
+    const matchup = blankMatchup(state, id, prompt, choices[0]?.playerId ?? "", choices[1]?.playerId ?? "");
+    matchup.choices = choices;
+    matchup.subjectId = players[subject]?.id;
+    matchup.picks = {};
+    matchups.push(matchup);
   }
   return matchups;
 }
 
+/** Final round: how many answers each voter picks (top 2, or 1 when there are only two answers). */
+export function pickCountFor(matchup: Matchup): number {
+  const count = matchup.choices?.length ?? 2;
+  return count <= 2 ? 1 : 2;
+}
+
 function takeTemplates(state: GameState, count: number): string[] {
   const source = state.mature ? MATURE_ROUND_THREE_TEMPLATES : ROUND_THREE_TEMPLATES;
-  let pool = source.filter((prompt) => !state.usedPrompts.includes(prompt));
-  if (pool.length < count) pool = [...source];
-  const picked = shuffle(pool).slice(0, count);
+  const picked = pickThemed(state, source, count);
   for (const prompt of picked) state.usedPrompts.push(prompt);
   return picked;
 }
@@ -290,6 +358,12 @@ export function inbox(state: GameState, playerId: string) {
   if (!round) return [];
   const cards: { matchupId: string; prompt: string; text: string }[] = [];
   for (const matchup of round.matchups) {
+    if (matchup.choices) {
+      for (const choice of matchup.choices) {
+        if (choice.playerId === playerId) cards.push({ matchupId: choice.id, prompt: matchup.prompt, text: choice.text });
+      }
+      continue;
+    }
     if (matchup.a.playerId === playerId) {
       cards.push({ matchupId: matchup.id, prompt: matchup.prompt, text: matchup.a.text });
     } else if (matchup.b.playerId === playerId) {
@@ -311,6 +385,12 @@ function writeEntries(
   const round = state.rounds[state.phase.roundIndex];
   if (!round) return { ok: false, message: "This round is missing." };
   for (const entry of entries) {
+    const grouped = round.matchups.find((item) => item.choices?.some((choice) => choice.id === entry.matchupId));
+    if (grouped?.choices) {
+      const choice = grouped.choices.find((item) => item.id === entry.matchupId);
+      if (choice && choice.playerId === playerId) choice.text = cleanAnswer(entry.text);
+      continue;
+    }
     const matchup = round.matchups.find((item) => item.id === entry.matchupId);
     if (!matchup) continue;
     const text = cleanAnswer(entry.text);
@@ -358,6 +438,8 @@ export function currentMatchup(state: GameState): Matchup | null {
 }
 
 export function eligibleVoterIds(state: GameState, matchup: Matchup): string[] {
+  // Final round: everyone votes, including the featured contestant. Authors just can't pick their own answer.
+  if (matchup.choices) return state.players.map((player) => player.id);
   const authors = new Set([matchup.a.playerId, matchup.b.playerId]);
   const outsiders = state.players.filter((player) => !authors.has(player.id)).map((player) => player.id);
   if (outsiders.length > 0) return outsiders;
@@ -395,6 +477,7 @@ export function applyOpenVotes(
   if (phase.roundIndex !== roundIndex || phase.matchupIndex !== matchupIndex) return { ok: true };
   if (phase.votesOpen === false) {
     phase.votesOpen = true;
+    phase.shown = 2;
     phase.endsAt = now + VOTE_MS;
   }
   return { ok: true };
@@ -407,6 +490,7 @@ export function applyVote(state: GameState, playerId: string, side: "a" | "b", n
   }
   const matchup = currentMatchup(state);
   if (!matchup) return { ok: false, message: "Nothing to vote on." };
+  if (matchup.choices) return { ok: false, message: "Pick your top answers instead." };
   const voters = eligibleVoterIds(state, matchup);
   if (!voters.includes(playerId)) return { ok: false, message: "You're in this one — no vote." };
   matchup.votes[playerId] = side;
@@ -429,10 +513,69 @@ function sealWriting(state: GameState) {
   const round = state.rounds[state.phase.roundIndex];
   if (!round) return;
   for (const matchup of round.matchups) {
+    if (matchup.choices) {
+      for (const choice of matchup.choices) if (!choice.text.trim()) choice.text = "…";
+      continue;
+    }
     if (!matchup.a.text.trim()) matchup.a.text = "…";
     if (!matchup.b.text.trim()) matchup.b.text = "…";
   }
   for (const player of state.players) player.writingLocked = true;
+}
+
+function scoreChoices(state: GameState, matchup: Matchup, roundIndex: number) {
+  const choices = matchup.choices ?? [];
+  const picks = matchup.picks ?? {};
+  const pointsPerVote = LIVE_ROUNDS[roundIndex]?.pointsPerVote ?? 300;
+  const votersFor: string[][] = choices.map(() => []);
+  for (const [voter, list] of Object.entries(picks)) {
+    for (const index of list) if (votersFor[index]) votersFor[index]!.push(voter);
+  }
+  matchup.choiceVoters = votersFor.map((ids) => ids.map((id) => playerNameSafe(state, id)));
+  matchup.choicePoints = votersFor.map((ids, index) => {
+    const points = ids.length * pointsPerVote;
+    const author = state.players.find((player) => player.id === choices[index]?.playerId);
+    if (author) author.score += points;
+    return points;
+  });
+  matchup.scored = true;
+}
+
+function playerNameSafe(state: GameState, playerId: string) {
+  if (playerId === HOUSE_ID) return HOUSE_NAME;
+  return state.players.find((player) => player.id === playerId)?.name ?? "Someone";
+}
+
+function groupedDone(state: GameState, matchup: Matchup): boolean {
+  const voters = eligibleVoterIds(state, matchup);
+  return voters.every((id) => matchup.picks?.[id]);
+}
+
+/** Final round: a voter submits their top picks (choice indexes). */
+export function applyPick(state: GameState, playerId: string, picks: number[], now: number): Result {
+  if (state.phase.name !== "vote") return { ok: false, message: "Voting just closed." };
+  if (state.phase.votesOpen === false) {
+    return { ok: false, message: "Hold on — voting opens after the host reads the answers." };
+  }
+  const matchup = currentMatchup(state);
+  if (!matchup || !matchup.choices) return { ok: false, message: "Nothing to vote on." };
+  if (!state.players.some((player) => player.id === playerId)) return { ok: false, message: "You're not in this room." };
+  const need = pickCountFor(matchup);
+  const unique = [...new Set(picks)];
+  if (unique.length !== need) return { ok: false, message: need === 1 ? "Pick one answer." : "Pick your top 2 answers." };
+  for (const index of unique) {
+    const choice = matchup.choices[index];
+    if (!choice) return { ok: false, message: "That answer isn't here." };
+    if (choice.playerId === playerId) return { ok: false, message: "You can't vote for your own answer." };
+  }
+  matchup.picks = matchup.picks ?? {};
+  matchup.picks[playerId] = unique;
+  if (groupedDone(state, matchup) && state.phase.name === "vote") {
+    const phase = state.phase;
+    scoreMatchup(state);
+    state.phase = { name: "reveal", roundIndex: phase.roundIndex, matchupIndex: phase.matchupIndex, endsAt: now + REVEAL_MS };
+  }
+  return { ok: true };
 }
 
 function scoreMatchup(state: GameState) {
@@ -440,6 +583,10 @@ function scoreMatchup(state: GameState) {
   const roundIndex = state.phase.roundIndex;
   const matchup = state.rounds[roundIndex]?.matchups[state.phase.matchupIndex];
   if (!matchup || matchup.scored) return;
+  if (matchup.choices) {
+    scoreChoices(state, matchup, roundIndex);
+    return;
+  }
   const counts = tally(state, matchup);
   const pointsPerVote = LIVE_ROUNDS[roundIndex]?.pointsPerVote ?? 100;
   let pointsA = counts.votesA * pointsPerVote;
@@ -471,7 +618,7 @@ function advanceOne(state: GameState, now: number): boolean {
     const total = state.rounds[phase.roundIndex]?.matchups.length ?? 0;
     state.phase =
       total > 0
-        ? readingPhase(phase.roundIndex, 0, now)
+        ? readingPhase(phase.roundIndex, 0, now, state)
         : { name: "score", roundIndex: phase.roundIndex, endsAt: now + SCORE_MS };
     return true;
   }
@@ -479,6 +626,7 @@ function advanceOne(state: GameState, now: number): boolean {
     // Host never reported finishing the read (muted, blocked, failed, or gone):
     // open voting now and start the voting clock.
     phase.votesOpen = true;
+    phase.shown = 2;
     phase.endsAt = now + VOTE_MS;
     return true;
   }
@@ -497,7 +645,7 @@ function advanceOne(state: GameState, now: number): boolean {
     const next = phase.matchupIndex + 1;
     state.phase =
       next < total
-        ? readingPhase(phase.roundIndex, next, now)
+        ? readingPhase(phase.roundIndex, next, now, state)
         : { name: "score", roundIndex: phase.roundIndex, endsAt: now + SCORE_MS };
     return true;
   }
@@ -507,8 +655,51 @@ function advanceOne(state: GameState, now: number): boolean {
   return true;
 }
 
+/** Host silent or stuck: reveal the answers one at a time before the fallback opens voting. */
+function fallbackReveal(state: GameState, now: number) {
+  const phase = state.phase;
+  if (phase.name !== "vote" || phase.votesOpen !== false) return;
+  const started = phase.readStartedAt ?? phase.endsAt - READ_FALLBACK_MS;
+  const elapsed = now - started;
+  const shown = phase.shown ?? 0;
+  const matchup = currentMatchup(state);
+  if (matchup?.choices) {
+    // Grouped final round: reveal one more answer every few seconds if the host never reports.
+    const total = matchup.choices.length;
+    const due = Math.floor(Math.max(0, elapsed - 6_000) / 4_000);
+    if (due > shown) phase.shown = Math.min(total, due);
+    return;
+  }
+  if (elapsed >= READ_FALLBACK_SHOW_B_MS && shown < 2) phase.shown = 2;
+  else if (elapsed >= READ_FALLBACK_SHOW_A_MS && shown < 1) phase.shown = 1;
+}
+
+export function isPaused(state: GameState): boolean {
+  return typeof state.pausedAt === "number";
+}
+
+/** VIP pause/resume. Resuming shifts every deadline forward by the paused duration. */
+export function applyPause(state: GameState, paused: boolean, now: number): Result {
+  if (paused) {
+    if (state.phase.name === "lobby") return { ok: false, message: "Start the game first." };
+    if (!isPaused(state)) state.pausedAt = now;
+    return { ok: true };
+  }
+  if (isPaused(state)) {
+    const shift = Math.max(0, now - (state.pausedAt ?? now));
+    const phase = state.phase as Phase & { endsAt?: number; readStartedAt?: number };
+    if (typeof phase.endsAt === "number") phase.endsAt += shift;
+    if (typeof phase.readStartedAt === "number") phase.readStartedAt += shift;
+    delete state.pausedAt;
+  }
+  return { ok: true };
+}
+
 export function tick(state: GameState, now: number) {
+  // Frozen while the VIP has paused: no timers, transitions, or fallback reveals.
+  if (isPaused(state)) return;
   for (let i = 0; i < 12; i += 1) {
+    fallbackReveal(state, now);
     if (!advanceOne(state, now)) return;
   }
 }
@@ -542,6 +733,7 @@ function readyFor(state: GameState, playerId: string) {
     if (!matchup) return false;
     const voters = eligibleVoterIds(state, matchup);
     if (!voters.includes(playerId)) return true;
+    if (matchup.choices) return Boolean(matchup.picks?.[playerId]);
     return Boolean(matchup.votes[playerId]);
   }
   return false;
@@ -581,7 +773,12 @@ function publicRound(phase: Phase): PublicRound | null {
 
 function publicPhase(state: GameState): PublicPhase {
   const phase = state.phase;
-  if (phase.name === "vote" || phase.name === "reveal") {
+  if (phase.name === "vote") {
+    const total = state.rounds[phase.roundIndex]?.matchups.length ?? 0;
+    const { readStartedAt: _readStartedAt, ...rest } = phase;
+    return { ...rest, matchupTotal: total, shown: answersShown(phase) };
+  }
+  if (phase.name === "reveal") {
     const total = state.rounds[phase.roundIndex]?.matchups.length ?? 0;
     return { ...phase, matchupTotal: total };
   }
@@ -616,6 +813,10 @@ export function project(
     ready: readyFor(state, player.id),
   }));
   const matchup = currentMatchup(state);
+  const shownNow = answersShown(state.phase);
+  const readingNow = state.phase.name === "vote" && state.phase.votesOpen === false;
+  const hideA = readingNow && shownNow < 1 && viewer.role !== "host";
+  const hideB = readingNow && shownNow < 2 && viewer.role !== "host";
   const showNames = state.phase.name === "reveal";
   const showText = state.phase.name === "vote" || state.phase.name === "reveal";
   let publicMatchup: PublicMatchup | null = null;
@@ -623,8 +824,10 @@ export function project(
     const counts = tally(state, matchup);
     publicMatchup = {
       prompt: matchup.prompt,
-      aText: matchup.a.text || "…",
-      bText: matchup.b.text || "…",
+      // While the host is reading, an answer stays hidden until it has been read.
+      // Only the host screen gets the text early, because it has to read it aloud.
+      aText: hideA ? "" : matchup.a.text || "…",
+      bText: hideB ? "" : matchup.b.text || "…",
       aName: showNames ? playerName(state, matchup.a.playerId) : null,
       bName: showNames ? playerName(state, matchup.b.playerId) : null,
       votesA: counts.votesA,
@@ -646,6 +849,23 @@ export function project(
       voterTotal: counts.voterTotal,
       votedCount: counts.votedCount,
     };
+    if (matchup.choices) {
+      const voters = eligibleVoterIds(state, matchup);
+      publicMatchup.choices = matchup.choices.map((choice, index) => {
+        const hidden = readingNow && shownNow < index + 1 && viewer.role !== "host";
+        return {
+          text: hidden ? "" : choice.text || "…",
+          name: showNames ? playerName(state, choice.playerId) : null,
+          votes: showNames ? (matchup.choiceVoters?.[index]?.length ?? 0) : 0,
+          voters: showNames ? (matchup.choiceVoters?.[index] ?? []) : [],
+          points: showNames ? (matchup.choicePoints?.[index] ?? 0) : null,
+        };
+      });
+      publicMatchup.pickCount = pickCountFor(matchup);
+      publicMatchup.subjectName = playerName(state, matchup.subjectId ?? "");
+      publicMatchup.votedCount = voters.filter((id) => matchup.picks?.[id]).length;
+      publicMatchup.voterTotal = voters.length;
+    }
   }
   const yourSide =
     viewer.playerId && matchup
@@ -669,8 +889,21 @@ export function project(
       !!viewer.playerId &&
       !voters.includes(viewer.playerId),
     yourSide: state.phase.name === "vote" || state.phase.name === "reveal" ? yourSide : null,
+    // Kept through the reveal so the phone can confirm "You voted!" even when the last vote ends voting.
     yourVote:
-      canVote && viewer.playerId && matchup ? (matchup.votes[viewer.playerId] ?? null) : null,
+      (state.phase.name === "vote" || state.phase.name === "reveal") && viewer.playerId && matchup
+        ? (matchup.votes[viewer.playerId] ?? null)
+        : null,
+    yourPicks:
+      (state.phase.name === "vote" || state.phase.name === "reveal") && viewer.playerId && matchup?.choices
+        ? (matchup.picks?.[viewer.playerId] ?? [])
+        : undefined,
+    ownChoices:
+      viewer.playerId && matchup?.choices
+        ? matchup.choices.flatMap((choice, index) => (choice.playerId === viewer.playerId ? [index] : []))
+        : undefined,
+    canPick:
+      votesAreOpen(state.phase) && !!viewer.playerId && !!matchup?.choices && !(matchup.picks?.[viewer.playerId]),
   };
   return {
     room: {
@@ -681,6 +914,8 @@ export function project(
       players,
       round: publicRound(state.phase),
       matchup: publicMatchup,
+      paused: isPaused(state),
+      ...(isPaused(state) ? { pausedAt: state.pausedAt } : {}),
     },
     you,
   };

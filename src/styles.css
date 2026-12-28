@@ -1477,3 +1477,156 @@ html.tv-mode body {
 .qp-phone-write-answer {
   font-size: clamp(1.75rem, 5.2dvh, 2.25rem);
 }
+
+.qp-answer-hidden {
+  font-size: clamp(4rem, 16vh, 11rem);
+}
+
+/* Phone writing: pull the answer box up by trimming the header. */
+.qp-phone-fit.safe-top:has(.qp-phone-write-header) {
+  padding-top: max(0.2rem, env(safe-area-inset-top));
+}
+.qp-phone-write-header .qp-pill {
+  padding-top: 0.1rem;
+  padding-bottom: 0.1rem;
+}
+
+/* Each answer bounces in as the host finishes reading it. */
+@keyframes qp-answer-bounce {
+  0% { transform: scale(0.3); opacity: 0; }
+  55% { transform: scale(1.08); opacity: 1; }
+  75% { transform: scale(0.95); }
+  100% { transform: scale(1); opacity: 1; }
+}
+.qp-answer-bounce {
+  animation: qp-answer-bounce 620ms cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+.qp-prompt-fit-grouped {
+  height: clamp(64px, 10vh, 120px);
+}
+
+/* Round backgrounds: only shades of the round's own color (yellow, green, purple). */
+.studio-theme-yellow, .qp-studio-yellow {
+  --st-bg-top: #6b4300; --st-bg-mid: #ffd84a; --st-bg-low: #d99a00;
+  --st-glow: #fff3b0; --st-neon: #ffe27a;
+  --st-beam: rgba(255, 244, 184, 0.42); --st-beam-alt: rgba(255, 214, 70, 0.34);
+  --st-floor-a: rgba(92, 58, 0, 0.96); --st-floor-b: rgba(196, 140, 0, 0.88);
+  --st-floor-line: rgba(255, 236, 150, 0.45);
+  --st-podium: #8a5a00; --st-podium-dark: #5a3a00; --st-podium-trim: #ffe27a;
+  --st-deep: #4a2f00; --st-deep-2: #6b4500; --st-light: #fff6c8; --st-mid: #f2b800;
+}
+.studio-theme-green, .qp-studio-green {
+  --st-bg-top: #043d1c; --st-bg-mid: #22c96a; --st-bg-low: #0a7a3b;
+  --st-glow: #c8f8da; --st-neon: #8ff0b6;
+  --st-beam: rgba(200, 248, 218, 0.36); --st-beam-alt: rgba(120, 235, 165, 0.3);
+  --st-floor-a: rgba(3, 48, 22, 0.96); --st-floor-b: rgba(12, 120, 58, 0.88);
+  --st-floor-line: rgba(150, 245, 190, 0.4);
+  --st-podium: #0a5e2c; --st-podium-dark: #043516; --st-podium-trim: #8ff0b6;
+  --st-deep: #032a12; --st-deep-2: #064a20; --st-light: #d8fbe4; --st-mid: #16a854;
+}
+.studio-theme-purple, .qp-studio-purple {
+  --st-bg-top: #1c0748; --st-bg-mid: #8a48ff; --st-bg-low: #46179e;
+  --st-glow: #e2d0ff; --st-neon: #c4a3ff;
+  --st-beam: rgba(226, 208, 255, 0.36); --st-beam-alt: rgba(180, 140, 255, 0.3);
+  --st-floor-a: rgba(24, 7, 58, 0.96); --st-floor-b: rgba(80, 30, 168, 0.88);
+  --st-floor-line: rgba(206, 180, 255, 0.4);
+  --st-podium: #3e1586; --st-podium-dark: #200a4c; --st-podium-trim: #c4a3ff;
+  --st-deep: #160540; --st-deep-2: #2a0c66; --st-light: #ece0ff; --st-mid: #6f2fe0;
+}
+:is(.studio-theme-yellow, .studio-theme-green, .studio-theme-purple) .studio-cyclorama {
+  background:
+    radial-gradient(ellipse 68% 52% at 50% 38%, color-mix(in srgb, var(--st-light) 30%, transparent) 0%, transparent 66%),
+    radial-gradient(ellipse 100% 58% at 50% 100%, color-mix(in srgb, var(--st-deep) 72%, transparent) 0%, transparent 62%);
+}
+:is(.studio-theme-yellow, .studio-theme-green, .studio-theme-purple) .studio-ceiling {
+  background:
+    linear-gradient(to right, rgba(255, 255, 255, 0.14) 2px, transparent 2px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.12) 2px, transparent 2px),
+    linear-gradient(180deg, color-mix(in srgb, var(--st-deep) 85%, transparent) 0%, color-mix(in srgb, var(--st-deep-2) 40%, transparent) 100%);
+}
+:is(.studio-theme-yellow, .studio-theme-green, .studio-theme-purple) .studio-wing {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--st-deep) 82%, transparent) 0%, color-mix(in srgb, var(--st-deep-2) 52%, transparent) 100%);
+}
+:is(.studio-theme-yellow, .studio-theme-green, .studio-theme-purple) .studio-truss-bar {
+  background:
+    repeating-linear-gradient(60deg, rgba(255, 255, 255, 0.16) 0 4px, transparent 4px 16px),
+    repeating-linear-gradient(-60deg, rgba(255, 255, 255, 0.12) 0 4px, transparent 4px 16px),
+    linear-gradient(180deg, var(--st-deep-2) 0%, var(--st-deep) 100%);
+}
+:is(.studio-theme-yellow, .studio-theme-green, .studio-theme-purple) .studio-can {
+  background: linear-gradient(180deg, var(--st-mid) 0%, var(--st-deep) 100%);
+}
+:is(.studio-theme-yellow, .studio-theme-green, .studio-theme-purple) .studio-bulb { background: var(--st-light); }
+:is(.studio-theme-yellow, .studio-theme-green, .studio-theme-purple) .studio-arch {
+  box-shadow: inset 0 10px 28px color-mix(in srgb, var(--st-light) 30%, transparent), 0 0 40px color-mix(in srgb, var(--st-glow) 20%, transparent);
+}
+:is(.studio-theme-yellow, .studio-theme-green, .studio-theme-purple).studio-mode-festive .studio-beam {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--st-light) 40%, transparent) 0%, color-mix(in srgb, var(--st-light) 9%, transparent) 60%, transparent 100%);
+}
+:is(.studio-theme-yellow, .studio-theme-green, .studio-theme-purple) .studio-prop-cube-l {
+  background: linear-gradient(135deg, var(--st-neon) 0%, var(--st-mid) 100%);
+}
+:is(.studio-theme-yellow, .studio-theme-green, .studio-theme-purple) .studio-prop-cube-r {
+  background: linear-gradient(135deg, var(--st-glow) 0%, var(--st-podium) 100%);
+}
+:is(.studio-theme-yellow, .studio-theme-green, .studio-theme-purple) .studio-prop polygon { fill: var(--st-light); }
+.studio-theme-yellow .studio-prop-star-r polygon, .studio-theme-green .studio-prop-star-r polygon, .studio-theme-purple .studio-prop-star-r polygon { fill: var(--st-neon); }
+:is(.studio-theme-yellow, .studio-theme-green, .studio-theme-purple) .studio-floor {
+  background: radial-gradient(ellipse 68% 82% at 50% 35%, var(--st-floor-b) 0%, var(--st-floor-a) 72%, var(--st-deep) 100%);
+  box-shadow: inset 0 20px 52px color-mix(in srgb, var(--st-light) 28%, transparent), 0 -10px 38px color-mix(in srgb, var(--st-glow) 34%, transparent);
+}
+:is(.studio-theme-yellow, .studio-theme-green, .studio-theme-purple) .studio-floor-platform {
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--st-light) 28%, transparent) 0%, color-mix(in srgb, var(--st-glow) 10%, transparent) 52%, color-mix(in srgb, var(--st-deep) 55%, transparent) 76%);
+  box-shadow: 0 18px 0 6px color-mix(in srgb, var(--st-deep) 72%, transparent), 0 0 48px color-mix(in srgb, var(--st-glow) 34%, transparent), inset 0 0 36px color-mix(in srgb, var(--st-neon) 22%, transparent);
+}
+:is(.studio-theme-yellow, .studio-theme-green, .studio-theme-purple) .studio-floor-pool {
+  background: radial-gradient(circle, color-mix(in srgb, var(--st-light) 42%, transparent) 0%, transparent 70%);
+}
+:is(.studio-theme-yellow, .studio-theme-green, .studio-theme-purple) .studio-podium-top {
+  background: linear-gradient(180deg, var(--st-light) 0%, var(--st-podium-trim) 100%);
+}
+:is(.studio-theme-yellow, .studio-theme-green, .studio-theme-purple) .studio-audience {
+  background:
+    radial-gradient(circle 22px at 6% 96%, color-mix(in srgb, var(--st-deep) 70%, transparent) 65%, transparent 68%),
+    radial-gradient(circle 26px at 13% 100%, color-mix(in srgb, var(--st-deep) 64%, transparent) 65%, transparent 68%),
+    radial-gradient(circle 21px at 21% 98%, color-mix(in srgb, var(--st-deep) 56%, transparent) 65%, transparent 68%),
+    radial-gradient(circle 24px at 79% 98%, color-mix(in srgb, var(--st-deep) 56%, transparent) 65%, transparent 68%),
+    radial-gradient(circle 26px at 87% 100%, color-mix(in srgb, var(--st-deep) 64%, transparent) 65%, transparent 68%),
+    radial-gradient(circle 22px at 94% 96%, color-mix(in srgb, var(--st-deep) 70%, transparent) 65%, transparent 68%),
+    linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--st-deep) 60%, transparent) 100%);
+}
+:is(.studio-theme-yellow, .studio-theme-green, .studio-theme-purple) .studio-phone-glow {
+  background:
+    radial-gradient(ellipse 90% 42% at 50% 0%, color-mix(in srgb, var(--st-light) 30%, transparent) 0%, transparent 68%),
+    radial-gradient(color-mix(in srgb, var(--st-deep) 14%, transparent) 1.3px, transparent 1.3px);
+  background-size: 100% 100%, 16px 16px;
+}
+/* Duel podiums under the answers follow the round color too. */
+:is(.qp-studio-yellow, .qp-studio-green, .qp-studio-purple) .qp-duel-podium {
+  background: linear-gradient(180deg, var(--st-podium) 0%, var(--st-podium-dark) 100%);
+}
+:is(.qp-studio-yellow, .qp-studio-green, .qp-studio-purple) .qp-duel-podium.is-winner {
+  background: linear-gradient(180deg, var(--st-light) 0%, var(--st-mid) 100%);
+  box-shadow: 5px 7px 0 0 #0e172a, 0 0 28px color-mix(in srgb, var(--st-glow) 75%, transparent);
+}
+
+/* Clean sweep: the winning character grows as it eats every point. Grows up and outward from its corner. */
+.qp-grow-eater {
+  transform-origin: 80% 0%;
+  transform: scale(var(--grow, 1));
+  transition: transform 200ms cubic-bezier(0.2, 1.4, 0.4, 1);
+  z-index: 15;
+}
+@keyframes qp-bite {
+  0% { opacity: 0; transform: translate(-50%, 10px) scale(0.5); }
+  30% { opacity: 1; transform: translate(-50%, 0) scale(1.1); }
+  100% { opacity: 0; transform: translate(-50%, -26px) scale(0.6); }
+}
+.qp-bite {
+  animation: qp-bite 520ms ease-out both;
+}
+
+/* Phone answering: the question is the main thing, first and large at the very top. */
+.qp-phone-write-prompt {
+  font-size: clamp(1.75rem, 5.6dvh, 2.4rem);
+}

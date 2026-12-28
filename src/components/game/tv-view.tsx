@@ -37,6 +37,29 @@ function mutedReadMs(matchup: PublicMatchup | null): number {
   return Math.min(18_000, Math.max(7_000, 3_000 + chars * 60));
 }
 
+/** Muted/blocked host: when to reveal A, reveal B, and open voting (ms after reading starts). */
+/** Don't let the host subtitle banner spoil an answer before its card is revealed. */
+function bannerLine(line: string, room: PublicRoom | null): string {
+  if (!room || room.phase.name !== "vote" || room.phase.votesOpen !== false) return line;
+  const shown = room.phase.shown ?? 0;
+  if (shown < 1 && /^Answer A:/i.test(line)) return "Answer A…";
+  if (shown < 2 && /^Or Answer B:/i.test(line)) return "Or Answer B…";
+  const numbered = /^(?:Or a|A)nswer (\d+):/i.exec(line);
+  if (numbered && shown < Number(numbered[1])) return `Answer ${numbered[1]}…`;
+  return line;
+}
+
+function silentRevealPlan(matchup: PublicMatchup | null): { a: number; b: number; open: number } {
+  const total = mutedReadMs(matchup);
+  const prompt = matchup?.prompt.length ?? 30;
+  const a = matchup?.aText.length ?? 20;
+  const b = matchup?.bText.length ?? 20;
+  const chars = Math.max(1, prompt + a + b);
+  const atA = Math.max(2_500, (total * prompt) / chars);
+  const atB = Math.max(atA + 2_000, (total * (prompt + a)) / chars);
+  return { a: atA, b: Math.min(atB, total - 1_500), open: total };
+}
+
 export function TvScreen({ code, token }: { code: string; token: string | null }) {
   const as = token ? "host" : "audience";
   const roomApi = useRoom(code, as, token ?? "");
@@ -60,10 +83,21 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
   const you = result?.ok ? result.you : null;
   const room = result?.ok ? result.room : null;
   const remaining = room ? endsAtOf(room.phase) : null;
-  const clock = remaining == null ? null : Math.max(0, remaining - now);
+  const clockNow = room?.paused && room.pausedAt ? Math.min(now, room.pausedAt) : now;
+  const clock = remaining == null ? null : Math.max(0, remaining - clockNow);
 
-  const { voiceOn, toggleVoice, persona, togglePersona, currentLine, speaking, needsAudioUnlock, unlockAudio, scriptDone } =
-    useHostVoice(room, clock);
+  const {
+    voiceOn,
+    toggleVoice,
+    persona,
+    togglePersona,
+    currentLine,
+    speaking,
+    needsAudioUnlock,
+    unlockAudio,
+    scriptDone,
+    lineProgress,
+  } = useHostVoice(room, clock);
   // While the host is still reading the answers, voting is locked and its clock hasn't started.
   const readingAnswers = room?.phase.name === "vote" && room.phase.votesOpen === false;
   const shownClock = readingAnswers ? null : clock;
@@ -103,15 +137,76 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
       : "";
   const isHostScreen = you?.role === "host";
   const readingSince = useRef<{ key: string; at: number }>({ key: "", at: 0 });
+  // Time spent paused during the current reading, so silent-reveal schedules freeze with the game.
+  const pausedRead = useRef<{ since: number | null; total: number }>({ since: null, total: 0 });
+  const gamePaused = room?.paused === true;
+  if (gamePaused && pausedRead.current.since == null) pausedRead.current.since = Date.now();
+  if (!gamePaused && pausedRead.current.since != null) {
+    pausedRead.current.total += Date.now() - pausedRead.current.since;
+    pausedRead.current.since = null;
+  }
+  const readingElapsed = () =>
+    Date.now() - readingSince.current.at - pausedRead.current.total - (pausedRead.current.since != null ? Date.now() - pausedRead.current.since : 0);
+  const beat = room ? hostBeatKey(room) : "";
+  const doneStatus = scriptDone && scriptDone.beat === beat ? scriptDone.status : null;
+  const endedLine = lineProgress && lineProgress.beat === beat ? lineProgress.ended : -1;
+  const serverShown = votePhase ? (votePhase.votesOpen === false ? (votePhase.shown ?? 0) : 2) : 2;
+
+  // Reveal each answer once the host finishes reading it (script: prompt, A, B, vote cue).
+  // Muted or blocked voice: reveal them one at a time on a reading-time schedule instead.
+  // If the host screen never reports, the server reveals them on its own fallback schedule.
   useEffect(() => {
     if (!readingKey || !token || !isHostScreen || !votePhase || !room) return;
-    if (readingSince.current.key !== readingKey) readingSince.current = { key: readingKey, at: Date.now() };
-    const status = scriptDone && scriptDone.beat === hostBeatKey(room) ? scriptDone.status : null;
-    if (!status || status === "blocked") return;
-    const elapsed = Date.now() - readingSince.current.at;
+    if (readingSince.current.key !== readingKey) {
+      readingSince.current = { key: readingKey, at: Date.now() };
+      pausedRead.current = { since: gamePaused ? Date.now() : null, total: 0 };
+    }
+    if (gamePaused) return;
+    const roundIndex = votePhase.roundIndex;
+    const matchupIndex = votePhase.matchupIndex;
+    const answerCount = room.matchup?.choices?.length ?? 2;
+    let target: number = serverShown;
+    // Script order: prompt (0), answers (1..answerCount), vote cue.
+    if (endedLine >= 1) target = Math.max(target, Math.min(answerCount, endedLine));
+    if (endedLine >= answerCount || doneStatus === "finished") target = answerCount;
+    const timers: number[] = [];
+    const show = (shown: number) => {
+      void roomApi.run({ type: "showAnswer", code, token, roundIndex, matchupIndex, shown });
+    };
+    if (doneStatus === "muted" || doneStatus === "blocked") {
+      const elapsed = readingElapsed();
+      if (answerCount > 2) {
+        for (let k = 1; k <= answerCount; k += 1) {
+          if (target < k) timers.push(window.setTimeout(() => show(k), Math.max(0, 3_000 + k * 3_000 - elapsed)));
+        }
+      } else {
+        const plan = silentRevealPlan(room.matchup);
+        if (target < 1) timers.push(window.setTimeout(() => show(1), Math.max(0, plan.a - elapsed)));
+        if (target < 2) timers.push(window.setTimeout(() => show(2), Math.max(0, plan.b - elapsed)));
+      }
+    } else if (target > serverShown) {
+      show(target as 1 | 2);
+    }
+    return () => {
+      for (const t of timers) window.clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readingKey, doneStatus, endedLine, serverShown, isHostScreen, token, code, gamePaused]);
+
+  // Open voting once the host has finished (or, muted, had time to read) and both answers are revealed.
+  useEffect(() => {
+    if (!readingKey || !token || !isHostScreen || !votePhase || !room) return;
+    if (readingSince.current.key !== readingKey) {
+      readingSince.current = { key: readingKey, at: Date.now() };
+      pausedRead.current = { since: gamePaused ? Date.now() : null, total: 0 };
+    }
+    if (gamePaused) return;
+    if (!doneStatus) return;
+    if (serverShown < (room.matchup?.choices?.length ?? 2)) return;
+    const elapsed = readingElapsed();
     const wait =
-      status === "muted"
-        ? Math.max(0, mutedReadMs(room.matchup) - elapsed)
+      doneStatus === "muted" || doneStatus === "blocked"
+        ? Math.max(0, ((room.matchup?.choices?.length ?? 2) > 2 ? 4_500 + (room.matchup?.choices?.length ?? 2) * 3_000 : silentRevealPlan(room.matchup).open) - elapsed)
         : Math.max(0, MIN_ANSWER_SHOW_MS - elapsed);
     const roundIndex = votePhase.roundIndex;
     const matchupIndex = votePhase.matchupIndex;
@@ -120,7 +215,7 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
     }, wait);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [readingKey, scriptDone, isHostScreen, token, code]);
+  }, [readingKey, doneStatus, serverShown, isHostScreen, token, code, gamePaused]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -270,7 +365,7 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
             {persona === "classic" ? "HOST" : "RALLY HOST"}
           </span>
           <p className={`truncate font-semibold text-paper ${tvMode ? "text-xl" : "text-sm sm:text-base"}`}>
-            {currentLine}
+            {bannerLine(currentLine, room)}
           </p>
         </div>
       ) : null}
@@ -389,6 +484,7 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
     return (
       <main className={`${shell} tv-stage tv-overscan flex flex-col`}>
         {studioBackdrop}
+        {room?.paused ? <PausedNotice /> : null}
         {stage}
       </main>
     );
@@ -397,7 +493,8 @@ export function TvScreen({ code, token }: { code: string; token: string | null }
   return (
     <main className={`${shell} min-h-dvh px-4 py-4 sm:px-8 sm:py-6`}>
       {studioBackdrop}
-      <div className="mx-auto flex min-h-[calc(100dvh-3rem)] w-full max-w-6xl flex-col">{stage}</div>
+      <div className="mx-auto flex min-h-[calc(100dvh-3rem)] w-full max-w-6xl flex-col">{room?.paused ? <PausedNotice /> : null}
+        {stage}</div>
     </main>
   );
 }
@@ -630,7 +727,9 @@ function WritingStage({ players, tv }: { players: PublicPlayer[]; tv: boolean })
   );
 }
 
-function MatchupStage({
+
+/** Final round: every answer about one contestant, shown together and revealed one at a time. */
+function GroupedStage({
   phase,
   matchup,
   players,
@@ -643,6 +742,116 @@ function MatchupStage({
 }) {
   const vh = useViewportHeight();
   const reveal = phase.name === "reveal";
+  const reading = phase.name === "vote" && phase.votesOpen === false;
+  const shown = reading ? (phase.shown ?? 0) : 99;
+  const choices = matchup.choices ?? [];
+  const count = choices.length;
+  const top = reveal ? Math.max(0, ...choices.map((choice) => choice.votes)) : 0;
+  const columns = count <= 2 ? count : count <= 4 ? 2 : count <= 6 ? 3 : 4;
+  void players;
+  void tv;
+  return (
+    <div className="rise mx-auto flex min-h-0 w-full max-w-[94%] flex-1 flex-col pb-1">
+      <div className="qp-card qp-card-3d qp-prompt-card relative mx-auto w-full max-w-6xl shrink-0 rounded-3xl px-6 py-2 text-center">
+        <div className="flex items-center justify-between gap-2 text-xs font-bold tracking-widest text-electric sm:text-sm">
+          <span>
+            FINAL ROUND · {phase.matchupIndex + 1} OF {phase.matchupTotal}
+            {matchup.subjectName ? " · ABOUT " + matchup.subjectName.toUpperCase() : ""}
+          </span>
+          <span>
+            {reveal
+              ? "VOTES COUNTED!"
+              : reading
+                ? "HOST IS READING…"
+                : matchup.votedCount + " / " + matchup.voterTotal + " VOTED"}
+          </span>
+        </div>
+        <div className="qp-prompt-fit qp-prompt-fit-grouped mt-1 flex items-center justify-center font-display leading-[1.06] text-ink">
+          <FitText
+            as="h2"
+            text={matchup.prompt}
+            maxPx={Math.min(110, Math.max(52, vh * 0.1))}
+            minPx={26}
+            className="w-full font-display leading-[1.06]"
+          />
+        </div>
+        {!reveal && !reading ? (
+          <p className="font-display text-lg text-electric">
+            {(matchup.pickCount ?? 2) === 1 ? "VOTE FOR YOUR FAVORITE!" : "PICK YOUR TOP 2!"}
+          </p>
+        ) : null}
+      </div>
+
+      <div
+        className="mt-2 grid min-h-0 flex-1 gap-3"
+        style={{ gridTemplateColumns: "repeat(" + columns + ", minmax(0, 1fr))" }}
+      >
+        {choices.map((choice, index) => {
+          const hidden = shown < index + 1;
+          const winner = reveal && top > 0 && choice.votes === top;
+          return (
+            <article
+              key={index}
+              className={"qp-card relative flex min-h-0 flex-col rounded-3xl p-3 " + (hidden ? "" : "qp-answer-bounce ") + (winner ? "ring-6 ring-yellow" : "")}
+            >
+              <div className="flex shrink-0 items-center justify-between gap-2">
+                <span className="rounded-xl bg-ink px-2.5 py-0.5 font-display text-sm text-yellow qp-pill">#{index + 1}</span>
+                {reveal && choice.name ? (
+                  <span className="truncate rounded-full bg-yellow px-3 py-0.5 font-display text-lg text-ink qp-pill">{choice.name}</span>
+                ) : null}
+              </div>
+              <div className="flex min-h-0 flex-1 items-center justify-center py-1 text-center">
+                {hidden ? (
+                  <p className="qp-answer-hidden font-display leading-none text-ink/25" aria-label={"Answer " + (index + 1) + " is hidden until the host reads it"}>
+                    ?
+                  </p>
+                ) : (
+                  <FitText
+                    text={choice.text}
+                    maxPx={Math.min(84, Math.max(40, vh * (count <= 2 ? 0.11 : 0.075)))}
+                    minPx={18}
+                    className="qp-answer-text w-full font-display leading-[1.02] text-ink [overflow-wrap:anywhere]"
+                  />
+                )}
+              </div>
+              {reveal ? (
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-t-2 border-ink/15 pt-1">
+                  <span className="text-sm font-bold tracking-widest text-electric">
+                    {choice.votes} VOTE{choice.votes === 1 ? "" : "S"}
+                    {choice.voters.length > 0 ? " · " + choice.voters.join(", ") : ""}
+                  </span>
+                  <span className={"rounded-xl px-2.5 font-display tabular-nums qp-pill text-xl " + (winner ? "bg-green text-ink" : "bg-ink/10 text-ink")}>
+                    +{choice.points ?? 0}
+                  </span>
+                </div>
+              ) : null}
+            </article>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function MatchupStage({
+  phase,
+  matchup,
+  players,
+  tv,
+}: {
+  phase: Extract<PublicPhase, { name: "vote" | "reveal" }>;
+  matchup: PublicMatchup;
+  players: PublicPlayer[];
+  tv: boolean;
+}) {
+  if (matchup.choices && matchup.choices.length > 0) {
+    return <GroupedStage phase={phase} matchup={matchup} players={players} tv={tv} />;
+  }
+  const vh = useViewportHeight();
+  const reveal = phase.name === "reveal";
+  // While the host reads, each answer stays hidden until the host has finished reading it.
+  const reading = phase.name === "vote" && phase.votesOpen === false;
+  const shown = reading ? (phase.shown ?? 0) : 2;
   const aWins = reveal && matchup.votesA > matchup.votesB;
   const bWins = reveal && matchup.votesB > matchup.votesA;
 
@@ -692,6 +901,7 @@ function MatchupStage({
         <AnswerCard
           side="A"
           text={matchup.aText}
+          hidden={shown < 1}
           author={matchup.aName}
           authorIdx={findIdx(matchup.aName)}
           votes={matchup.votesA}
@@ -715,6 +925,7 @@ function MatchupStage({
         <AnswerCard
           side="B"
           text={matchup.bText}
+          hidden={shown < 2}
           author={matchup.bName}
           authorIdx={findIdx(matchup.bName)}
           votes={matchup.votesB}
@@ -735,6 +946,7 @@ function MatchupStage({
 function AnswerCard({
   side,
   text,
+  hidden = false,
   author,
   authorIdx,
   votes,
@@ -749,6 +961,7 @@ function AnswerCard({
 }: {
   side: "A" | "B";
   text: string;
+  hidden?: boolean;
   author: string | null;
   authorIdx?: number;
   votes: number;
@@ -768,6 +981,7 @@ function AnswerCard({
   const [flight, setFlight] = useState<{ x0: number; y0: number; dx: number; dy: number } | null>(null);
   const [eaten, setEaten] = useState(0);
   const [chomping, setChomping] = useState(false);
+  const [bites, setBites] = useState<{ id: number; label: string }[]>([]);
 
   const earned = reveal ? (points ?? 0) : 0;
   const authorPlayer =
@@ -789,8 +1003,9 @@ function AnswerCard({
     if (earned <= 0) return;
     const timers: number[] = [];
     const steps = Math.max(1, Math.min(votes || 1, 8));
-    const flyAt = unanimousWin ? 700 : 280;
-    const flyMs = 850;
+    // A clean sweep starts eating right away, once all votes are in.
+    const flyAt = unanimousWin ? 120 : 280;
+    const flyMs = unanimousWin ? 650 : 850;
     timers.push(
       window.setTimeout(() => {
         const card = cardRef.current?.getBoundingClientRect();
@@ -813,16 +1028,24 @@ function AnswerCard({
         setFlight(null);
         setChomping(true);
         playChomp();
-        for (let i = 1; i <= steps; i += 1) {
+        // Clean sweep: the character eats every point one bite at a time and grows with each bite.
+        const biteCount = unanimousWin ? Math.max(steps, Math.min(votes || 1, 8)) : steps;
+        const biteMs = unanimousWin ? 230 : 110;
+        for (let i = 1; i <= biteCount; i += 1) {
           timers.push(
             window.setTimeout(() => {
-              setEaten(Math.round((earned * i) / steps));
+              setEaten(Math.round((earned * i) / biteCount));
               playScoreTick(i);
-              if (i % 2 === 0) playChomp();
-            }, i * 110),
+              playChomp();
+              if (unanimousWin) {
+                const id = Date.now() + i;
+                setBites((prev) => [...prev, { id, label: "+" + Math.round(earned / biteCount) }]);
+                timers.push(window.setTimeout(() => setBites((prev) => prev.filter((b) => b.id !== id)), 520));
+              }
+            }, i * biteMs),
           );
         }
-        timers.push(window.setTimeout(() => setChomping(false), steps * 110 + 350));
+        timers.push(window.setTimeout(() => setChomping(false), biteCount * biteMs + 350));
       }, flyAt + flyMs),
     );
     return () => {
@@ -834,7 +1057,7 @@ function AnswerCard({
     <div className="flex min-h-0 flex-col">
       <article
         ref={cardRef}
-        className={`qp-card relative flex min-h-0 flex-1 flex-col justify-between rounded-3xl p-4 sm:p-4 ${
+        className={`qp-card relative flex min-h-0 flex-1 flex-col justify-between rounded-3xl p-4 sm:p-4 ${hidden ? "" : "qp-answer-bounce"} ${
           tilt === "left" ? "qp-duel-card-l md:pr-8 lg:pr-9" : "qp-duel-card-r md:pl-8 lg:pl-9"
         } ${winner ? "ring-6 ring-yellow" : ""}`}
       >
@@ -846,13 +1069,24 @@ function AnswerCard({
 
           {reveal && author ? (
             <div className={`qp-pop-in flex items-center gap-2 rounded-full bg-yellow py-0.5 pr-3 pl-1 text-ink qp-pill ${tv ? "absolute top-3 right-4 z-10" : ""}`}>
-              <div ref={authorRef} className={`grid place-items-center ${chomping ? "qp-chomp" : ""}`}>
+              <div
+                ref={authorRef}
+                className={`relative grid place-items-center ${chomping && !unanimousWin ? "qp-chomp" : ""} ${unanimousWin ? "qp-grow-eater" : ""}`}
+                style={unanimousWin ? ({ "--grow": String(1 + (earned > 0 ? eaten / earned : 0) * 1.1) } as CSSProperties) : undefined}
+              >
+                {bites.map((bite) => (
+                  <span key={bite.id} className="qp-bite pointer-events-none absolute -bottom-2 left-1/2 z-20 rounded-lg bg-green px-1.5 font-display text-sm text-ink qp-pill">
+                    {bite.label}
+                  </span>
+                ))}
+                <div className={`grid place-items-center ${chomping && unanimousWin ? "qp-chomp" : ""}`}>
                 <QuipAvatar
                   seed={author}
                   index={avatarIndexFor(authorPlayer ?? (authorIdx != null ? players[authorIdx] : null), authorIdx ?? 0)}
-                  size={tv ? 34 : 36}
+                  size={tv ? (unanimousWin ? 46 : 34) : 36}
                   mood={chomping ? "chomp" : winner || earned > 0 ? "hyped" : "shocked"}
                 />
+                </div>
               </div>
               <span className={`font-display ${tv ? "text-2xl" : "text-lg"}`}>{author}</span>
               {authorPlayer ? (
@@ -871,7 +1105,14 @@ function AnswerCard({
 
         {/* Main Answer Text — huge, high-contrast, generously cleared from center VS badge */}
         <div className="qp-answer-fit my-auto flex min-h-0 flex-1 items-center justify-center py-1 text-center">
-          {tv ? (
+          {hidden ? (
+            <p
+              className="qp-answer-hidden font-display leading-none text-ink/25"
+              aria-label={"Answer " + side + " is hidden until the host reads it"}
+            >
+              ?
+            </p>
+          ) : tv ? (
             <FitText
               text={text}
               maxPx={Math.min(150, Math.max(64, vh * 0.125))}
@@ -1288,6 +1529,17 @@ function HostControls({
           {busy ? "…" : label}
         </button>
       ) : null}
+    </div>
+  );
+}
+
+function PausedNotice() {
+  return (
+    <div
+      role="status"
+      className="pointer-events-none fixed inset-x-0 top-3 z-50 mx-auto flex w-fit items-center gap-3 rounded-full bg-ink px-8 py-3 font-display text-4xl text-yellow qp-pill"
+    >
+      ❚❚ PAUSED · waiting for the VIP
     </div>
   );
 }
