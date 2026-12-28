@@ -1,41 +1,28 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { Play, Clock, Gamepad2 } from "lucide-react";
+import { ArrowRight, Clock } from "lucide-react";
 import { LIBRARY_GAMES, type LibraryGame } from "@/lib/game/library";
-import { QuipAvatar } from "@/lib/game/avatars";
 
 function JustSayItArt() {
   return (
     <div className="lib-art lib-art-jsi" aria-hidden="true">
-      <span className="lib-bubble lib-bubble-a">“My group chat”</span>
-      <span className="lib-bubble lib-bubble-b">“Just say it!”</span>
-      <div className="lib-avatars">
-        <QuipAvatar seed="mascot-a" index={0} size={92} mood="hyped" className="qp-avatar-bob" />
-        <QuipAvatar
-          seed="mascot-b"
-          index={1}
-          size={112}
-          mood="winner"
-          className="qp-avatar-bob"
-          style={{ animationDelay: "0.35s" }}
-        />
-        <QuipAvatar
-          seed="mascot-c"
-          index={2}
-          size={86}
-          mood="happy"
-          className="qp-avatar-bob"
-          style={{ animationDelay: "0.7s" }}
-        />
+      <span className="lib-ring lib-ring-a" />
+      <span className="lib-ring lib-ring-b" />
+      <div className="lib-bubble lib-bubble-a">
+        <span>My group chat</span>
+      </div>
+      <div className="lib-bubble lib-bubble-b">
+        <span>Just say it!</span>
       </div>
     </div>
   );
 }
 
 function BibleJeopardyArt() {
-  const values = ["100", "200", "300", "400", "500"];
+  const values = ["200", "400", "600", "800", "1000"];
   return (
     <div className="lib-art lib-art-bj" aria-hidden="true">
+      <span className="lib-ring lib-ring-c" />
       <div className="lib-bj-board">
         {[0, 1, 2].map((col) => (
           <div key={col} className="lib-bj-col">
@@ -48,7 +35,6 @@ function BibleJeopardyArt() {
           </div>
         ))}
       </div>
-      <span className="lib-bj-cross">✦</span>
     </div>
   );
 }
@@ -56,7 +42,8 @@ function BibleJeopardyArt() {
 function GenericArt() {
   return (
     <div className="lib-art lib-art-generic" aria-hidden="true">
-      <Gamepad2 className="lib-generic-icon" />
+      <span className="lib-ring lib-ring-a" />
+      <span className="lib-ring lib-ring-b" />
     </div>
   );
 }
@@ -73,7 +60,10 @@ function BannerBody({ game, index }: { game: LibraryGame; index: number }) {
   return (
     <>
       <div className="lib-banner-copy">
-        <span className="lib-kicker">{game.kicker}</span>
+        <span className="lib-kicker">
+          <span className="lib-kicker-num">{String(index + 1).padStart(2, "0")}</span>
+          {game.kicker}
+        </span>
         <h2 className="lib-title">
           {game.titleLines
             ? game.titleLines.map((line) => (
@@ -93,8 +83,8 @@ function BannerBody({ game, index }: { game: LibraryGame; index: number }) {
         </div>
         {live ? (
           <span className="lib-cta lib-cta-play">
-            <Play className="lib-cta-icon" aria-hidden />
             Play now
+            <ArrowRight className="lib-cta-icon" aria-hidden />
           </span>
         ) : (
           <span className="lib-cta lib-cta-soon">
@@ -104,9 +94,6 @@ function BannerBody({ game, index }: { game: LibraryGame; index: number }) {
         )}
       </div>
       <Art />
-      <span className="lib-index" aria-hidden="true">
-        {String(index + 1).padStart(2, "0")}
-      </span>
     </>
   );
 }
@@ -139,19 +126,19 @@ export function LibraryView() {
   const count = LIBRARY_GAMES.length;
   return (
     <main className="lib-page">
-      <div className="lib-glow lib-glow-a" aria-hidden="true" />
-      <div className="lib-glow lib-glow-b" aria-hidden="true" />
+      <div className="lib-backdrop" aria-hidden="true" />
       <div className="lib-wrap">
         <header className="lib-head">
           <span className="lib-eyebrow">
-            <Gamepad2 className="size-4" aria-hidden />
-            GAME NIGHT
+            <span className="lib-eyebrow-line" aria-hidden="true" />
+            Game Night Collection
+            <span className="lib-eyebrow-line" aria-hidden="true" />
           </span>
           <h1 className="lib-heading">
-            Jake&apos;s <span>Game Library</span>
+            Supe <em>Party Pack</em>
           </h1>
           <p className="lib-sub">
-            {count} {count === 1 ? "game" : "games"} · Pick a banner to start playing
+            {count} {count === 1 ? "game" : "games"} &middot; Choose a banner to start playing
           </p>
         </header>
 
@@ -159,7 +146,7 @@ export function LibraryView() {
           {LIBRARY_GAMES.map((game, index) => (
             <Banner key={game.id} game={game} index={index} />
           ))}
-          <div className="lib-banner lib-placeholder" aria-hidden="true">
+          <div className="lib-placeholder" aria-hidden="true">
             <span className="lib-placeholder-plus">+</span>
             <span className="lib-placeholder-text">More games coming</span>
           </div>

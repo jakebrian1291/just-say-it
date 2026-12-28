@@ -1,5 +1,5 @@
 /**
- * Jake's game library. To add a game, append one entry here and give it a
+ * Supe Party Pack. To add a game, append one entry here and give it a
  * banner style in library-view.tsx (or reuse an existing "art" key).
  * href is null while a game has no live link yet; the banner then shows
  * "Coming soon" and is not clickable.
