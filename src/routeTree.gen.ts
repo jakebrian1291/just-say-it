@@ -10,12 +10,18 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as GamesRouteImport } from './routes/games'
 import { Route as PlayCodeRouteImport } from './routes/play.$code'
 import { Route as TvCodeRouteImport } from './routes/tv.$code'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GamesRoute = GamesRouteImport.update({
+  id: '/games',
+  path: '/games',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PlayCodeRoute = PlayCodeRouteImport.update({
@@ -31,30 +37,34 @@ const TvCodeRoute = TvCodeRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/games': typeof GamesRoute
   '/play/$code': typeof PlayCodeRoute
   '/tv/$code': typeof TvCodeRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/games': typeof GamesRoute
   '/play/$code': typeof PlayCodeRoute
   '/tv/$code': typeof TvCodeRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/games': typeof GamesRoute
   '/play/$code': typeof PlayCodeRoute
   '/tv/$code': typeof TvCodeRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/play/$code' | '/tv/$code'
+  fullPaths: '/' | '/games' | '/play/$code' | '/tv/$code'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/play/$code' | '/tv/$code'
-  id: '__root__' | '/' | '/play/$code' | '/tv/$code'
+  to: '/' | '/games' | '/play/$code' | '/tv/$code'
+  id: '__root__' | '/' | '/games' | '/play/$code' | '/tv/$code'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  GamesRoute: typeof GamesRoute
   PlayCodeRoute: typeof PlayCodeRoute
   TvCodeRoute: typeof TvCodeRoute
 }
@@ -66,6 +76,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/games': {
+      id: '/games'
+      path: '/games'
+      fullPath: '/games'
+      preLoaderRoute: typeof GamesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/play/$code': {
@@ -87,6 +104,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  GamesRoute: GamesRoute,
   PlayCodeRoute: PlayCodeRoute,
   TvCodeRoute: TvCodeRoute,
 }
