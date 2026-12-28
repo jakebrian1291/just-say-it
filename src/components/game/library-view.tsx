@@ -48,6 +48,18 @@ function HotSeatArt() {
   );
 }
 
+function FishbowlArt() {
+  return (
+    <div className="lib-art lib-art-fb" aria-hidden="true">
+      <span className="lib-fb-rays" />
+      <img className="lib-fb-bowl" src="/library/fishbowl-bowl.webp" alt="" loading="lazy" />
+      <span className="lib-fb-bubble lib-fb-bubble-a" />
+      <span className="lib-fb-bubble lib-fb-bubble-b" />
+      <span className="lib-fb-bubble lib-fb-bubble-c" />
+    </div>
+  );
+}
+
 function GenericArt() {
   return (
     <div className="lib-art lib-art-generic" aria-hidden="true">
@@ -61,6 +73,7 @@ const ART: Record<LibraryGame["art"], () => ReactNode> = {
   "just-say-it": JustSayItArt,
   "bible-jeopardy": BibleJeopardyArt,
   "hot-seat": HotSeatArt,
+  fishbowl: FishbowlArt,
   generic: GenericArt,
 };
 

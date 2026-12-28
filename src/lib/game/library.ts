@@ -14,7 +14,7 @@ export type LibraryGame = {
   tags: string[];
   href: string | null;
   external?: boolean;
-  art: "just-say-it" | "bible-jeopardy" | "hot-seat" | "generic";
+  art: "just-say-it" | "bible-jeopardy" | "hot-seat" | "fishbowl" | "generic";
 };
 
 export const LIBRARY_GAMES: LibraryGame[] = [
@@ -48,5 +48,16 @@ export const LIBRARY_GAMES: LibraryGame[] = [
     href: "https://hot-seat.apps.grok.bot/",
     external: true,
     art: "hot-seat",
+  },
+  {
+    id: "fishbowl",
+    title: "Fishbowl",
+    titleLines: ["Fishbowl"],
+    kicker: "Two teams · 4+ players",
+    blurb: "Split into two teams and get the words across in three rounds: Taboo, Charades, and Password.",
+    tags: ["Phones + TV", "Taboo · Charades · Password"],
+    href: "https://fishbowl-2kii.onrender.com/host",
+    external: true,
+    art: "fishbowl",
   },
 ];
