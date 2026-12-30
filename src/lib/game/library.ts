@@ -14,7 +14,7 @@ export type LibraryGame = {
   tags: string[];
   href: string | null;
   external?: boolean;
-  art: "just-say-it" | "bible-jeopardy" | "hot-seat" | "fishbowl" | "generic";
+  art: "just-say-it" | "bible-jeopardy" | "hot-seat" | "fishbowl" | "just-us" | "generic";
 };
 
 export const LIBRARY_GAMES: LibraryGame[] = [
@@ -59,5 +59,15 @@ export const LIBRARY_GAMES: LibraryGame[] = [
     href: "https://fishbowl-2kii.onrender.com/host",
     external: true,
     art: "fishbowl",
+  },
+  {
+    id: "just-us",
+    title: "Just Us",
+    titleLines: ["Just", "Us"],
+    kicker: "Couples game · 2 players",
+    blurb: "Date-night fun for two: play Most Likely or Read My Mind and see how in sync you really are.",
+    tags: ["Phones + TV", "Most Likely · Read My Mind"],
+    href: "/just-us",
+    art: "just-us",
   },
 ];

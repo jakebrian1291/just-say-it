@@ -11,8 +11,11 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as GamesRouteImport } from './routes/games'
+import { Route as JustUsIndexRouteImport } from './routes/just-us.index'
 import { Route as PlayCodeRouteImport } from './routes/play.$code'
 import { Route as TvCodeRouteImport } from './routes/tv.$code'
+import { Route as JustUsPlayCodeRouteImport } from './routes/just-us.play.$code'
+import { Route as JustUsTvCodeRouteImport } from './routes/just-us.tv.$code'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -22,6 +25,11 @@ const IndexRoute = IndexRouteImport.update({
 const GamesRoute = GamesRouteImport.update({
   id: '/games',
   path: '/games',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JustUsIndexRoute = JustUsIndexRouteImport.update({
+  id: '/just-us/',
+  path: '/just-us/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PlayCodeRoute = PlayCodeRouteImport.update({
@@ -34,18 +42,34 @@ const TvCodeRoute = TvCodeRouteImport.update({
   path: '/tv/$code',
   getParentRoute: () => rootRouteImport,
 } as any)
+const JustUsPlayCodeRoute = JustUsPlayCodeRouteImport.update({
+  id: '/just-us/play/$code',
+  path: '/just-us/play/$code',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JustUsTvCodeRoute = JustUsTvCodeRouteImport.update({
+  id: '/just-us/tv/$code',
+  path: '/just-us/tv/$code',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/games': typeof GamesRoute
   '/play/$code': typeof PlayCodeRoute
   '/tv/$code': typeof TvCodeRoute
+  '/just-us/': typeof JustUsIndexRoute
+  '/just-us/play/$code': typeof JustUsPlayCodeRoute
+  '/just-us/tv/$code': typeof JustUsTvCodeRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/games': typeof GamesRoute
   '/play/$code': typeof PlayCodeRoute
   '/tv/$code': typeof TvCodeRoute
+  '/just-us': typeof JustUsIndexRoute
+  '/just-us/play/$code': typeof JustUsPlayCodeRoute
+  '/just-us/tv/$code': typeof JustUsTvCodeRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -53,13 +77,38 @@ export interface FileRoutesById {
   '/games': typeof GamesRoute
   '/play/$code': typeof PlayCodeRoute
   '/tv/$code': typeof TvCodeRoute
+  '/just-us/': typeof JustUsIndexRoute
+  '/just-us/play/$code': typeof JustUsPlayCodeRoute
+  '/just-us/tv/$code': typeof JustUsTvCodeRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/games' | '/play/$code' | '/tv/$code'
+  fullPaths:
+    | '/'
+    | '/games'
+    | '/play/$code'
+    | '/tv/$code'
+    | '/just-us/'
+    | '/just-us/play/$code'
+    | '/just-us/tv/$code'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/games' | '/play/$code' | '/tv/$code'
-  id: '__root__' | '/' | '/games' | '/play/$code' | '/tv/$code'
+  to:
+    | '/'
+    | '/games'
+    | '/play/$code'
+    | '/tv/$code'
+    | '/just-us'
+    | '/just-us/play/$code'
+    | '/just-us/tv/$code'
+  id:
+    | '__root__'
+    | '/'
+    | '/games'
+    | '/play/$code'
+    | '/tv/$code'
+    | '/just-us/'
+    | '/just-us/play/$code'
+    | '/just-us/tv/$code'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -67,6 +116,9 @@ export interface RootRouteChildren {
   GamesRoute: typeof GamesRoute
   PlayCodeRoute: typeof PlayCodeRoute
   TvCodeRoute: typeof TvCodeRoute
+  JustUsIndexRoute: typeof JustUsIndexRoute
+  JustUsPlayCodeRoute: typeof JustUsPlayCodeRoute
+  JustUsTvCodeRoute: typeof JustUsTvCodeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -85,6 +137,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GamesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/just-us/': {
+      id: '/just-us/'
+      path: '/just-us'
+      fullPath: '/just-us/'
+      preLoaderRoute: typeof JustUsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/play/$code': {
       id: '/play/$code'
       path: '/play/$code'
@@ -99,6 +158,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TvCodeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/just-us/play/$code': {
+      id: '/just-us/play/$code'
+      path: '/just-us/play/$code'
+      fullPath: '/just-us/play/$code'
+      preLoaderRoute: typeof JustUsPlayCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/just-us/tv/$code': {
+      id: '/just-us/tv/$code'
+      path: '/just-us/tv/$code'
+      fullPath: '/just-us/tv/$code'
+      preLoaderRoute: typeof JustUsTvCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -107,6 +180,9 @@ const rootRouteChildren: RootRouteChildren = {
   GamesRoute: GamesRoute,
   PlayCodeRoute: PlayCodeRoute,
   TvCodeRoute: TvCodeRoute,
+  JustUsIndexRoute: JustUsIndexRoute,
+  JustUsPlayCodeRoute: JustUsPlayCodeRoute,
+  JustUsTvCodeRoute: JustUsTvCodeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

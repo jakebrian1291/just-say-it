@@ -60,6 +60,17 @@ function FishbowlArt() {
   );
 }
 
+function JustUsArt() {
+  return (
+    <div className="lib-art lib-art-ju" aria-hidden="true">
+      <span className="lib-ju-neon">&#9829;</span>
+      <span className="lib-ju-neon lib-ju-neon-2">&#9825;</span>
+      <span className="lib-ju-card lib-ju-card-2">Read My Mind</span>
+      <span className="lib-ju-card">Most Likely</span>
+    </div>
+  );
+}
+
 function GenericArt() {
   return (
     <div className="lib-art lib-art-generic" aria-hidden="true">
@@ -74,6 +85,7 @@ const ART: Record<LibraryGame["art"], () => ReactNode> = {
   "bible-jeopardy": BibleJeopardyArt,
   "hot-seat": HotSeatArt,
   fishbowl: FishbowlArt,
+  "just-us": JustUsArt,
   generic: GenericArt,
 };
 
