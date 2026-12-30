@@ -144,7 +144,7 @@ function Qr({ code }: { code: string }) {
   return (
     <div className="ju-qr">
       {src ? <img src={src} alt={"QR code to join Just Us room " + code} /> : <span>QR loading…</span>}
-      <span className="ju-qr-url">{url.replace(/^https?:\/\//, "")}</span>
+      <span className="ju-qr-url">{url.replace(/^https?:\/\//, "").replace("/play/", "\u200b/play/")}</span>
     </div>
   );
 }
